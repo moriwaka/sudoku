@@ -25,7 +25,7 @@ writeFileSync(dir+'/game.html',html
       }
       initApp().then(()=> {
         window.game = {idle:()=>pendingSave, validateAsync, state, applyHint, undoLastMove, inputNumber, saveProgress,
-          copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, formatHintTechnique, prefix, STORAGE_KEY};
+          copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, formatHintTechnique, findLogicalHint, prefix, STORAGE_KEY};
       });
 `));
 const chrome = spawn(process.env.CHROME_BIN || 'google-chrome',['--headless','--remote-debugging-pipe','--user-data-dir='+dir+'/profile'],
@@ -404,6 +404,36 @@ try {
   ]);
   assert.equal(html.includes('中級手筋＋'), false);
   assert.equal(html.includes('基本・中級'), false);
+  const hardHint = await run(`(() => {
+    const puzzle = '800000000003600000070090200050007000000045700000100030001000068008500010090000400'.split('').map(Number);
+    const savedSol = game.state.solution;
+    try {
+      game.state.solution = Array(81).fill(1);
+      const hint = game.findLogicalHint(puzzle, -1);
+      const r = Math.floor(hint.target / 9), c = hint.target % 9;
+      const br = Math.floor(r / 3) * 3, bc = Math.floor(c / 3) * 3;
+      const seen = new Set();
+      for (let i = 0; i < 9; i++) {
+        seen.add(puzzle[r * 9 + i]);
+        seen.add(puzzle[i * 9 + c]);
+        seen.add(puzzle[(br + Math.floor(i / 3)) * 9 + bc + (i % 3)]);
+      }
+      const direct = [1,2,3,4,5,6,7,8,9].filter(d => !seen.has(d));
+      return { technique: hint.technique, steps: hint.steps, summary: hint.summary, direct };
+    } finally {
+      game.state.solution = savedSol;
+    }
+  })()`);
+  assert.equal(hardHint.technique, '仮置き（背理法）');
+  assert.deepEqual(hardHint.steps, []);
+  assert.equal(hardHint.summary.includes('{' + hardHint.direct.join(', ') + '}'), true);
+  const prunedHint = await run(`game.findLogicalHint('000304007020709430473050109001000950302590001050000200005070090034900060600205010'.split('').map(Number), -1)`);
+  assert.equal(prunedHint.technique, '裸のペア → 隠れたシングル');
+  assert.equal(prunedHint.steps.length, 1);
+  assert.equal(prunedHint.steps[0].startsWith('【裸のペア】'), true);
+  const chainHint = await run(`game.findLogicalHint('645183002912574683378962001001237060520600017060051200000705026056020004200016000'.split('').map(Number), -1)`);
+  assert.equal(chainHint.technique, 'ポインティング、裸のペア → 裸のシングル');
+  assert.equal(chainHint.steps.length, 4);
   console.log('hint technique labels OK');
 } finally {
   clearTimeout(timeout);
