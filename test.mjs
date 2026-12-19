@@ -133,7 +133,10 @@ try {
   assert.equal(await run('saveWarning.hidden && game.state.elapsedSeconds>=5'),true);
   sessionId=first;
   assert.equal(await run('saveWarning.hidden'),true);
+  const otherTime=await run('Number(localStorage.getItem(game.STORAGE_KEY+"_time:"+game.state.puzzle.join("")))');
+  assert.ok(otherTime>=5);
   await run('game.applyHint()');
+  assert.ok(await run('game.state.elapsedSeconds')>=otherTime);
   assert.equal(await run('saveWarning.hidden'),true);
   sessionId=second;
   await run('autoMemoToggleBtn.click()');
@@ -147,7 +150,7 @@ try {
     const original=Worker;
     window.Worker=class {terminate(){} postMessage(){setTimeout(()=>this.onmessage({data:null}),30)}};
     const pending=game.requestNewPuzzle("easy");
-    const locked=memoToggleBtn.disabled && toggleAnswerBtn.disabled && board.inert;
+    const locked=restartBtn.disabled && memoToggleBtn.disabled && toggleAnswerBtn.disabled && board.inert;
     document.querySelector(".cell").click();
     await pending;
     window.Worker=original;
@@ -169,7 +172,7 @@ try {
       const puzzle=Array.from(id,Number);
       const userBoard=puzzle.slice();
       if(n===1) userBoard[0]=5;
-      localStorage.setItem(game.prefix+id, JSON.stringify({puzzle,userBoard,updatedAt:n,level:'easy'}));
+      localStorage.setItem(game.prefix+id, JSON.stringify({puzzle,userBoard,cleared:n===1,updatedAt:n,level:'easy'}));
     }
     savedGames.open=true;
   })()`);
@@ -180,6 +183,18 @@ try {
     return exists(1) && !exists(2) && exists(33);
   })()`),true);
   console.log('history cleanup protects in-progress and recent games OK');
+  const wrong=await run(`(()=>{
+    const s=game.state;
+    const i=s.puzzle.lastIndexOf(0);
+    s.userBoard[i]=s.solution[i]%9+1;
+    game.saveProgress();
+    window.leaving=true;
+    return i;
+  })()`);
+  await send('Page.reload'); await ready();
+  assert.equal(await run('game.state.selectedIdx'),wrong);
+  assert.equal(await run('game.inputNumber(game.state.solution[game.state.selectedIdx]);game.state.cleared'),true);
+  console.log('full incorrect board recovery OK');
 } finally {
   clearTimeout(timeout);
   chrome.kill();

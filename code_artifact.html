@@ -2155,6 +2155,12 @@
           return;
         }
         try {
+          if (localStorage.getItem(key) !== snapshot) {
+            warnSave("別のタブで盤面が変更されました。残す進捗を選んでください。", true);
+            return;
+          }
+          // Another tab may have advanced the clock without editing the board.
+          state.elapsedSeconds = Math.max(state.elapsedSeconds, readTime(id));
           const payload = {
             updatedAt: Date.now(),
             level: state.level,
@@ -2169,10 +2175,6 @@
             elapsedSeconds: state.elapsedSeconds,
             cleared: state.cleared
           };
-          if (localStorage.getItem(key) !== snapshot) {
-            warnSave("別のタブで盤面が変更されました。残す進捗を選んでください。", true);
-            return;
-          }
           const json = JSON.stringify(payload);
           localStorage.setItem(key, json);
           snapshot = json;
@@ -2199,6 +2201,11 @@
         if (confirm("このタブの未保存の変更を破棄して、保存済みの内容を開きますか？")) location.reload();
       };
 
+      function valid(a, max) {
+        return Array.isArray(a) && a.length === 81 &&
+          a.every(n => Number.isInteger(n) && n >= 0 && n <= max);
+      }
+
       function loadSavedProgress(id) {
         snapshot = null;
         try {
@@ -2218,8 +2225,6 @@
           snapshot = localStorage.getItem(prefix + id);
           if (!snapshot) return null;
           const d = JSON.parse(snapshot);
-          const valid = (a, max) => Array.isArray(a) && a.length === 81 &&
-            a.every(n => Number.isInteger(n) && n >= 0 && n <= max);
           if (!valid(d.puzzle, 9) || d.puzzle.join("") !== id ||
               !valid(d.userBoard, 9) || d.puzzle.some((n,i) => n && n !== d.userBoard[i]) ||
               countSolutions(d.puzzle, 2) !== 1) return null;
@@ -3025,6 +3030,7 @@
         const busy = generating || blocked;
         boardEl.inert = state.paused || busy;
         savedGames.inert = busy;
+        restartBtn.disabled = busy || !state.puzzle.length;
         generateBtn.disabled = busy;
         diffButtons.forEach(btn => btn.disabled = busy);
         toggleAnswerBtn.disabled = busy || state.paused;
@@ -3064,7 +3070,7 @@
         const board = result.userBoard || result.puzzle.slice();
         Object.assign(state, {
           puzzle: result.puzzle, solution: result.solution, evaluation: result.evaluation,
-          level: result.evaluation.grade, userBoard: board, selectedIdx: board.indexOf(0),
+          level: result.evaluation.grade, userBoard: board, selectedIdx: board.includes(0) ? board.indexOf(0) : Math.max(0, board.findIndex((v,i) => v !== result.solution[i])),
           memos: result.memos || Array(81).fill(0),
           autoMemoExcluded: result.autoMemoExcluded || Array(81).fill(0),
           hintMask: result.hintMask || Array(81).fill(false),
@@ -3098,7 +3104,10 @@
             const raw = localStorage.getItem(key);
             const d = JSON.parse(raw);
             const id = key.slice(prefix.length);
-            if (!/^[0-9]{81}$/.test(id) || !Array.isArray(d?.userBoard) || d.puzzle.join("") !== id) continue;
+            if (!/^[0-9]{81}$/.test(id) || !valid(d?.puzzle, 9) || d.puzzle.join("") !== id ||
+                !valid(d.userBoard, 9) || d.puzzle.some((v,i) => v && v !== d.userBoard[i]) ||
+                [d.memos, d.autoMemoExcluded].some(a => a != null && !valid(a, ALL_CANDS))) continue;
+            d.cleared = !d.userBoard.includes(0) && !!initSolverState(d.userBoard);
             games.push({ ...d, id, raw, time: Math.max(readTime(id), Number(d.elapsedSeconds) || 0) });
           } catch { /* Skip damaged entries. */ }
         }
