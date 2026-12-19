@@ -6,10 +6,19 @@ import assert from 'node:assert/strict';
 
 const dir = mkdtempSync(tmpdir() + '/sudoku-');
 const html = readFileSync(new URL('code_artifact.html', import.meta.url),'utf8');
-writeFileSync(dir+'/game.html',html.replace('      initApp();', `
-      initApp();
-      window.game = {state, applyHint, undoLastMove, inputNumber, saveProgress,
-        copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, prefix, STORAGE_KEY};
+writeFileSync(dir+'/game.html',html
+  .replace('const timeLimitMs = 700;', 'const timeLimitMs = Infinity;')
+  .replace('const STORAGE_KEY =', `
+      let seed = typeof document === "undefined" ? 42 : 17;
+      const seededRandom = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+      const STORAGE_KEY =`)
+  .replace('Math.random() * (i + 1)', 'seededRandom() * (i + 1)')
+  .replace('      initApp();', `
+      if (${Boolean(process.env.TEST_NO_WEB_LOCKS)}) Object.defineProperty(navigator,'locks',{value:undefined});
+      initApp().then(()=> {
+        window.game = {idle:()=>pendingSave, validateAsync, state, applyHint, undoLastMove, inputNumber, saveProgress,
+          copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, prefix, STORAGE_KEY};
+      });
 `));
 const chrome = spawn(process.env.CHROME_BIN || 'google-chrome',['--headless','--remote-debugging-pipe','--user-data-dir='+dir+'/profile'],
   {stdio:['ignore','ignore','ignore','pipe','pipe']});
@@ -27,15 +36,18 @@ chrome.stdio[4].on('data', data => {
     pending.delete(msg.id);
   }
 });
-function send(method, params={}) {
+function send(method, params={}, target=sessionId) {
   return new Promise((resolve,reject)=>{
     pending.set(++id, msg=>msg.error ? reject(Error(msg.error.message)) : resolve(msg.result));
-    chrome.stdio[3].write(JSON.stringify({method,params,id,sessionId})+'\0');
+    chrome.stdio[3].write(JSON.stringify({method,params,id,sessionId:target})+'\0');
   });
 }
 async function run(expression) {
   const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
   if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || expression);
+  if (!expression.includes('window.leaving')) {
+    await send('Runtime.evaluate',{expression:'window.game?.idle()',awaitPromise:true});
+  }
   return r.result.value;
 }
 const timeout=setTimeout(()=>chrome.kill(),60000);
@@ -95,12 +107,12 @@ try {
   await run('window.leaving=true;history.go(-4)'); await ready();
   assert.equal(await run('game.state.userBoard.join("")'),board);
   console.log('history OK');
-  await run(`(()=>{
+  await run(`(async()=>{
     const key=game.prefix+game.state.puzzle.join('');
     const data=JSON.parse(localStorage.getItem(key));
     data.elapsedSeconds=123;
     localStorage.setItem(key,JSON.stringify(data));
-    game.saveProgress();
+    await game.saveProgress();
     if(JSON.parse(localStorage.getItem(key)).elapsedSeconds!==123) throw Error('stale write');
     data.solution=Array(81).fill(0);
     data.cleared=true;
@@ -153,6 +165,7 @@ try {
     const original=Worker;
     window.Worker=class {terminate(){} postMessage(){setTimeout(()=>this.onmessage({data:null}),30)}};
     const pending=game.requestNewPuzzle("easy");
+    await Promise.resolve();
     const locked=restartBtn.disabled && memoToggleBtn.disabled && toggleAnswerBtn.disabled && board.inert;
     document.querySelector(".cell").click();
     await pending;
@@ -180,18 +193,18 @@ try {
     savedGames.open=true;
   })()`);
   await new Promise(r=>setTimeout(r,100));
-  assert.equal(await run(`(()=>{
+  assert.equal(await run(`(async()=>{
     localStorage.setItem(game.STORAGE_KEY, "{");
-    trimGames.click();
+    trimGames.click(); await game.idle();
     const exists=n=>!!localStorage.getItem(game.prefix+String(n).padStart(81,'0'));
     return exists(1) && !exists(2) && exists(33);
   })()`),true);
   console.log('history cleanup protects in-progress and recent games OK');
-  const wrong=await run(`(()=>{
+  const wrong=await run(`(async()=>{
     const s=game.state;
     const i=s.puzzle.lastIndexOf(0);
     s.userBoard[i]=s.solution[i]%9+1;
-    game.saveProgress();
+    await game.saveProgress();
     window.leaving=true;
     return i;
   })()`);
@@ -203,7 +216,7 @@ try {
     const original=Storage.prototype.setItem;
     try {
       Storage.prototype.setItem=()=>{throw new DOMException("full","QuotaExceededError")};
-      game.saveProgress();
+      await game.saveProgress();
       let prompted=false;
       window.confirm=()=>{prompted=true;return false};
       const before=location.href;
@@ -223,6 +236,68 @@ try {
       errorBox.textContent.includes('コピーに失敗');
   })()`),true);
   console.log('clipboard fallback cleanup OK');
+  await run('window.confirm=()=>true;restartBtn.click()');
+  await run('game.applyHint()');
+  assert.equal(await run(`(async()=>{
+    const id=game.state.puzzle.join('');
+    const key=game.STORAGE_KEY+'_time:'+id;
+    localStorage.setItem(key,'123');
+    const board=game.state.userBoard.join('');
+    const original=Storage.prototype.setItem;
+    try {
+      Storage.prototype.setItem=()=>{throw new DOMException("full","QuotaExceededError")};
+      restartBtn.click();
+      await game.idle();
+      return localStorage.getItem(key)==='123' && board===game.state.userBoard.join('') && !saveWarning.hidden;
+    } finally { Storage.prototype.setItem=original; }
+  })()`),true);
+  await run('keepLocal.click()');
+  console.log('failed restart preserves board and clock OK');
+
+  await run('game.requestNewPuzzle("easy")');
+  assert.equal(await run(`(async()=>{
+    const original=Storage.prototype.setItem;
+    try {
+      Storage.prototype.setItem=()=>{throw new DOMException("full","QuotaExceededError")};
+      game.applyHint();
+      await game.idle();
+    } finally { Storage.prototype.setItem=original; }
+    const before=location.href, board=game.state.userBoard.join('');
+    const entry=window.navigation?.currentEntry?.key;
+    let prompted=false;
+    window.confirm=()=>{prompted=true;return false};
+    await new Promise(resolve=>{
+      addEventListener('hashchange',()=>setTimeout(resolve,0),{once:true});
+      history.back();
+    });
+    for(let i=0;i<50 && location.href!==before;i++) await new Promise(resolve=>setTimeout(resolve,10));
+    return prompted && location.href===before && window.navigation?.currentEntry?.key===entry &&
+      game.state.userBoard.join('')===board && !saveWarning.hidden;
+  })()`),true);
+  await run('keepLocal.click()');
+  console.log('browser back cancellation preserves unsaved changes OK');
+
+  assert.equal(await run(`(async()=>{
+    const original=Worker;
+    let terminated=false;
+    window.Worker=class {terminate(){terminated=true} postMessage(){}};
+    try { return await game.validateAsync(game.state.puzzle)===null && terminated; }
+    finally { window.Worker=original; }
+  })()`),true);
+  await run('window.leaving=true;location.hash="p=invalid"');
+  await ready();
+  assert.equal(await run('errorBox.textContent.includes("共有URL")'),true);
+  console.log('validation timeout and invalid link notice OK');
+
+  const same=await run('location.href');
+  sessionId=first;
+  await run('window.leaving=true');
+  await send('Page.navigate',{url:same}); await ready();
+  const edit=(sid,expr)=>send('Runtime.evaluate',{expression:expr,awaitPromise:true},sid);
+  const results=await Promise.all([first,second].map((sid,i)=>edit(sid,
+    '(async()=>{'+(i?'game.applyHint()':'autoMemoToggleBtn.click()')+';await game.idle();return saveWarning.hidden})()')));
+  assert.deepEqual(results.map(r=>r.result.value).sort(),[false,true]);
+  console.log('concurrent tabs retain one revision and report one conflict OK');
 } finally {
   clearTimeout(timeout);
   chrome.kill();

@@ -1453,7 +1453,7 @@
         return "stuck";
       }
 
-      function evaluatePuzzle(flatPuzzle) {
+      function evaluatePuzzle(flatPuzzle, deadline = Infinity) {
         const init = initSolverState(flatPuzzle);
         if (!init) return null;
 
@@ -1471,6 +1471,7 @@
 
         function solveRecursive(grid, cands, depth) {
           while (true) {
+            if (performance.now() > deadline) throw new Error("Validation timeout");
             const res = stepHumanLogic(grid, cands, stats, false);
             if (res === "contradiction") return false;
             if (res === "stuck") break;
@@ -1595,12 +1596,13 @@
         return Array.from(grid);
       }
 
-      function countSolutions(flatPuzzle, limit) {
+      function countSolutions(flatPuzzle, limit, deadline = Infinity) {
         const init = initSolverState(flatPuzzle);
         if (!init) return 0;
         let count = 0;
 
         function search(g, c) {
+          if (deadline !== Infinity && performance.now() > deadline) throw new Error("Validation timeout");
           if (count >= limit) return;
           let bestIdx = -1;
           let bestCount = 10;
@@ -1712,8 +1714,14 @@
         return bestCandidate;
       }
 
+      function validatePuzzle(puzzle, budget) {
+        const deadline = performance.now() + budget;
+        return countSolutions(puzzle, 2, deadline) === 1 ? evaluatePuzzle(puzzle, deadline) : null;
+      }
+
       if (typeof document === "undefined") {
-        self.onmessage = ({ data }) => self.postMessage(generatePuzzleForLevel(data));
+        self.onmessage = ({ data }) => self.postMessage(Array.isArray(data)
+          ? validatePuzzle(data, 1500) : generatePuzzleForLevel(data));
         return;
       }
       const appSource = document.currentScript.textContent;
@@ -2091,9 +2099,11 @@
         return `#p=${puzzleStr}&l=${encodeURIComponent(state.level)}`;
       }
 
+      let activeEntryKey;
       function syncUrlHash() {
         try {
           if (state.puzzle.length === 81) {
+            activeEntryKey = window.navigation?.currentEntry?.key;
             const hash = buildShareHash();
             if (window.location.hash !== hash) {
               history.replaceState(null, "", hash);
@@ -2104,27 +2114,12 @@
         }
       }
 
-      function parseUrlHash() {
+      async function validateAsync(puzzle) {
         try {
-          const hash = window.location.hash || "";
-          if (!hash.startsWith("#")) return null;
-          const params = new URLSearchParams(hash.slice(1));
-          const p = params.get("p");
-          const l = params.get("l");
-          if (!p || !/^[0-9]{81}$/.test(p)) return null;
-          const puzzle = Array.from(p, (ch) => Number(ch));
-          if (countSolutions(puzzle, 2) !== 1) return null;
-          const evaluation = evaluatePuzzle(puzzle);
-          if (!evaluation) return null;
-          const level = Object.hasOwn(DIFFICULTY_META, l) ? l : evaluation.grade;
-          return {
-            puzzle,
-            solution: evaluation.solution,
-            level,
-            evaluation
-          };
-        } catch (err) {
-          return null;
+          return await runWorker(puzzle, 2000);
+        } catch {
+          // Restricted environments may disable blob workers.
+          try { return validatePuzzle(puzzle, 80); } catch { return null; }
         }
       }
 
@@ -2153,7 +2148,53 @@
         }
       }
 
+      let pendingSave = Promise.resolve();
+      // All tabs use the same lock for board revisions, clocks and history cleanup.
+      let lockDatabase;
+      async function withStorageLock(action) {
+        if (navigator.locks) return navigator.locks.request(STORAGE_KEY, action);
+        // On non-secure origins, serialize synchronous actions in a shared
+        // read/write transaction. Never retry an action after it has run.
+        lockDatabase ??= new Promise((resolve, reject) => {
+          const request = indexedDB.open(STORAGE_KEY + "_locks", 1);
+          request.onupgradeneeded = () => request.result.createObjectStore("mutex");
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        const db = await lockDatabase;
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction("mutex", "readwrite");
+          tx.onabort = () => reject(tx.error);
+          tx.objectStore("mutex").get(0).onsuccess = () => {
+            try { resolve(action()); } catch (err) { reject(err); }
+          };
+        });
+      }
+
+      let pendingEdits = 0;
+      let leaving = false;
+      window.addEventListener("beforeunload", event => {
+        if (leaving || (!pendingEdits && saveWarning.hidden)) return;
+        event.preventDefault();
+        event.returnValue = true;
+      });
+
+      function queueWrite(action, edit = true) {
+        if (edit) pendingEdits++;
+        pendingSave = withStorageLock(action)
+          .catch(() => warnSave("進捗を保存できません。"))
+          .finally(() => { if (edit) pendingEdits--; });
+        return pendingSave;
+      }
+
       function saveProgress(activate = true) {
+        const puzzle = state.puzzle;
+        return queueWrite(() => {
+          if (state.puzzle === puzzle) writeProgress(activate);
+        }, activate);
+      }
+
+      function writeProgress(activate, restart = false) {
         if (!state.puzzle.length || blocked) return;
         const id = state.puzzle.join("");
         const key = prefix + id;
@@ -2172,7 +2213,11 @@
             return;
           }
           // Another tab may have advanced the clock without editing the board.
-          state.elapsedSeconds = Math.max(state.elapsedSeconds, readTime(id));
+          const savedTime = restart ? 0 : readTime(id);
+          if (savedTime > state.elapsedSeconds) {
+            state.elapsedSeconds = savedTime;
+            renderBoard();
+          }
           const payload = {
             updatedAt: Date.now(),
             level: state.level,
@@ -2187,10 +2232,20 @@
             elapsedSeconds: state.elapsedSeconds,
             cleared: state.cleared
           };
+          if (restart) Object.assign(payload, {
+            userBoard: state.puzzle.slice(), memos: Array(81).fill(0),
+            autoMemoExcluded: Array(81).fill(0), hintMask: Array(81).fill(false),
+            elapsedSeconds: 0, hintsUsed: 0, answerViewed: false, cleared: false
+          });
           const json = JSON.stringify(payload);
           localStorage.setItem(key, json);
           snapshot = json;
-          localStorage.setItem(clockKey(id), String(state.elapsedSeconds));
+          if (restart) {
+            localStorage.removeItem(clockKey(id));
+            try { sessionStorage.removeItem("paused:" + id); } catch {}
+            openPuzzle({ ...payload, solution: state.solution, evaluation: state.evaluation });
+          }
+          localStorage.setItem(clockKey(id), String(payload.elapsedSeconds));
           localStorage.setItem(latestKey, id);
           saveWarning.hidden = true;
         } catch (err) {
@@ -2206,11 +2261,13 @@
           blocked = false;
         }
         lastTick = performance.now();
-        saveProgress();
-        renderBoard();
+        saveProgress().then(renderBoard);
       };
       loadOther.onclick = () => {
-        if (confirm("このタブの未保存の変更を破棄して、保存済みの内容を開きますか？")) location.reload();
+        if (confirm("このタブの未保存の変更を破棄して、保存済みの内容を開きますか？")) {
+          leaving = true;
+          location.reload();
+        }
       };
 
       function valid(a, max) {
@@ -2218,11 +2275,11 @@
           a.every(n => Number.isInteger(n) && n >= 0 && n <= max);
       }
 
-      function loadSavedProgress(id) {
+      async function loadSavedProgress(id, knownEvaluation) {
         snapshot = null;
         try {
-          const legacy = localStorage.getItem(STORAGE_KEY);
-          if (legacy) {
+          if (localStorage.getItem(STORAGE_KEY)) await withStorageLock(() => {
+            const legacy = localStorage.getItem(STORAGE_KEY);
             try {
               const old = JSON.parse(legacy);
               const oldId = old.puzzle.join("");
@@ -2231,16 +2288,15 @@
                 if (!localStorage.getItem(latestKey)) localStorage.setItem(latestKey, oldId);
               }
             } catch { /* Ignore malformed legacy data. */ }
-          }
+          });
           id ||= localStorage.getItem(latestKey);
           if (!id || !/^[0-9]{81}$/.test(id)) return null;
           snapshot = localStorage.getItem(prefix + id);
           if (!snapshot) return null;
           const d = JSON.parse(snapshot);
           if (!valid(d.puzzle, 9) || d.puzzle.join("") !== id ||
-              !valid(d.userBoard, 9) || d.puzzle.some((n,i) => n && n !== d.userBoard[i]) ||
-              countSolutions(d.puzzle, 2) !== 1) return null;
-          const evaluation = evaluatePuzzle(d.puzzle);
+              !valid(d.userBoard, 9) || d.puzzle.some((n,i) => n && n !== d.userBoard[i])) return null;
+          const evaluation = knownEvaluation || await validateAsync(d.puzzle);
           if (!evaluation) return null;
           const counter = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
           return {
@@ -3134,7 +3190,7 @@
             !g.memos?.some(Boolean) && !g.autoMemoExcluded?.some(Boolean))));
       }
 
-      trimGames.onclick = () => {
+      trimGames.onclick = () => queueWrite(() => {
         try {
           const candidates = oldGames(listGames());
           if (!candidates.length || !confirm("最新30件を残し、古いクリア済み・未入力の問題を" +
@@ -3153,7 +3209,7 @@
           }
           renderHistory();
         } catch { showError("履歴を整理できませんでした。"); }
-      };
+      });
 
       savedGames.ontoggle = renderHistory;
       function renderHistory() {
@@ -3169,7 +3225,7 @@
             const progress = game.cleared ? "クリア済み" : "残り " + game.userBoard.filter(v => !v).length + " マス";
             const date = game.updatedAt ? new Date(game.updatedAt).toLocaleString("ja-JP") : "";
             btn.textContent = [DIFFICULTY_META[game.level]?.label, progress, formatTime(game.time), date].join(" · ");
-            btn.onclick = () => { if (confirmDiscardUnsaved()) location.hash = "p=" + game.id; };
+            btn.onclick = () => { location.hash = "p=" + game.id; };
             savedList.append(btn);
           }
           if (!savedList.childElementCount) savedList.textContent = "ほかの問題はありません";
@@ -3178,19 +3234,18 @@
 
       restartBtn.onclick = () => {
         if (!confirm("この問題の入力・メモ・成績を消して最初からやり直しますか？")) return;
-        const id = state.puzzle.join("");
-        try {
-          if (localStorage.getItem(prefix + id) !== snapshot) {
-            warnSave("別のタブで盤面が変更されました。残す進捗を選んでください。", true);
-            return;
-          }
-          localStorage.removeItem(clockKey(id));
-          sessionStorage.removeItem("paused:" + id);
-        } catch { warnSave("保存領域を初期化できません。"); return; }
-        openPuzzle({ puzzle: state.puzzle, solution: state.solution, evaluation: state.evaluation });
+        generating = true;
+        renderBoard();
+        const puzzle = state.puzzle;
+        queueWrite(() => {
+          if (state.puzzle === puzzle) writeProgress(true, true);
+        }).finally(() => {
+          generating = false;
+          renderBoard();
+        });
       };
 
-      function generateAsync(level) {
+      function runWorker(data, timeoutMs) {
         return new Promise((resolve, reject) => {
           const url = URL.createObjectURL(new Blob([appSource], { type: "text/javascript" }));
           let worker;
@@ -3199,19 +3254,24 @@
             const timeout = setTimeout(() => {
               worker.terminate();
               resolve(null);
-            }, 5000);
+            }, timeoutMs);
             worker.onmessage = e => { clearTimeout(timeout); worker.terminate(); resolve(e.data); };
             worker.onerror = e => { clearTimeout(timeout); worker.terminate(); reject(e); };
-            worker.postMessage(level);
+            worker.postMessage(data);
           } finally {
             URL.revokeObjectURL(url);
           }
-        }).catch(() => generatePuzzleForLevel(level));
+        });
+      }
+
+      function generateAsync(level) {
+        return runWorker(level, 5000).catch(() => generatePuzzleForLevel(level));
       }
 
       async function requestNewPuzzle(level = state.level) {
         if (generating || blocked) return;
-        if (!confirmDiscardUnsaved()) return;
+        await pendingSave;
+        if (generating || blocked || !confirmDiscardUnsaved()) return;
         if (saveWarning.hidden && !state.cleared && state.puzzle.length && (state.history.length ||
             state.userBoard.some((n,i) => n !== state.puzzle[i]) ||
             state.memos.some(Boolean) || state.autoMemoExcluded.some(Boolean)) &&
@@ -3228,9 +3288,10 @@
           if (result && result.evaluation.grade !== level) result = await generateAsync(level) || result;
           if (!result) throw new Error("Generation returned null");
           updateClock();
-          saveProgress(false);
+          await saveProgress(false);
           try { history.pushState(null, "", "#p=" + result.puzzle.join("") + "&l=" + result.evaluation.grade); } catch {}
-          openPuzzle(loadSavedProgress(result.puzzle.join("")) || result);
+          openPuzzle(await loadSavedProgress(result.puzzle.join(""), result.evaluation) || result);
+          await pendingSave;
           if (state.level !== level) showToast("指定の難易度を生成できず、" + DIFFICULTY_META[state.level].label + "を表示しています");
         } catch {
           showError("問題の生成に失敗しました。もう一度お試しください。");
@@ -3300,22 +3361,51 @@
       }
 
       // ===== 起動時の復元（URL共有 ＞ 自動保存 ＞ 新規生成） =====
-      function initApp() {
-        const shared = parseUrlHash();
-        const saved = loadSavedProgress(shared?.puzzle.join(""));
-        if (saved || shared) {
-          openPuzzle(saved || shared);
-          if (shared && !saved) showToast("共有URLの問題を読み込みました");
-        } else {
-          const result = generatePuzzleForLevel(state.level);
-          if (result) {
-            snapshot = null;
-            openPuzzle({ ...result, level: state.level });
-          } else showError("問題を生成できませんでした。もう一度お試しください。");
+      async function initApp() {
+        generating = true;
+        renderBoard();
+        const hash = location.hash;
+        const id = new URLSearchParams(hash.slice(1)).get("p");
+        let shared = null;
+        if (id && /^[0-9]{81}$/.test(id)) {
+          const puzzle = Array.from(id, Number);
+          const evaluation = await validateAsync(puzzle);
+          if (evaluation) shared = { puzzle, evaluation, solution: evaluation.solution };
         }
+        const saved = await loadSavedProgress(shared ? id : null, shared?.evaluation);
+        const result = saved || shared || generatePuzzleForLevel(state.level);
+        generating = false;
+        if (!result) {
+          renderBoard();
+          showError("問題を生成できませんでした。もう一度お試しください。");
+          return;
+        }
+        if (!saved && !shared) snapshot = null;
+        openPuzzle(result);
+        await pendingSave;
+        if (hash && !shared) showError("共有URLが無効か、制限時間内に検証できませんでした。" +
+          (saved ? "保存済みの問題を表示しています。" : "新しい問題を表示しています。"));
+        else if (shared && !saved) showToast("共有URLの問題を読み込みました");
       }
 
-      window.addEventListener("hashchange", () => location.reload());
+      window.addEventListener("hashchange", async () => {
+        if (activeEntryKey && window.navigation.currentEntry.key === activeEntryKey) return;
+        await pendingSave;
+        if (!confirmDiscardUnsaved()) {
+          // Traverse back to the original entry without discarding forward history.
+          if (activeEntryKey) {
+            try {
+              await window.navigation.traverseTo(activeEntryKey).finished;
+              return;
+            } catch { /* Entry no longer available. */ }
+          }
+          history.pushState(null, "", buildShareHash());
+          activeEntryKey = window.navigation?.currentEntry?.key;
+          return;
+        }
+        leaving = true;
+        location.reload();
+      });
 
       // ===== イベント登録 =====
       boardEl.addEventListener("click", (e) => {
