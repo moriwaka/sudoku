@@ -66,6 +66,28 @@ try {
   await ready();
   assert.equal(await run('document.documentElement.scrollWidth <= 320'),true);
   assert.equal(await run('Array.from(document.querySelectorAll(".cell")).filter(c=>c.tabIndex===0).length'),1);
+  assert.equal(await run(`(async()=>{
+    const original=AudioContext.prototype.resume;
+    let attempts=0, unhandled=false;
+    const rejected=()=>{unhandled=true};
+    addEventListener('unhandledrejection',rejected);
+    const state=Object.getOwnPropertyDescriptor(BaseAudioContext.prototype,'state');
+    try {
+      Object.defineProperty(BaseAudioContext.prototype,'state',{configurable:true,get:()=>'suspended'});
+      AudioContext.prototype.resume=()=>{
+        attempts++;
+        return Promise.reject(new DOMException('Navigated away from page','InvalidStateError'));
+      };
+      for(let i=0;i<4;i++) soundToggleBtn.click();
+      await new Promise(resolve=>setTimeout(resolve,100));
+      return attempts===2 && !unhandled;
+    } finally {
+      Object.defineProperty(BaseAudioContext.prototype,'state',state);
+      AudioContext.prototype.resume=original;
+      removeEventListener('unhandledrejection',rejected);
+    }
+  })()`),true);
+  console.log('audio resume rejection and retry OK');
   const board=await run(`(()=>{
     const {state,applyHint,undoLastMove}=game;
     applyHint(); undoLastMove();

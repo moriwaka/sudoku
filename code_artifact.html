@@ -1900,7 +1900,12 @@
           if (!AC) return null;
           audioCtx = new AC();
         }
-        if (audioCtx.state === "suspended") audioCtx.resume();
+        if (audioCtx.state === "suspended") {
+          // Firefox rejects pending resumes on navigation. Retry on the next sound.
+          audioCtx.resume().catch(err => {
+            if (err.name !== "InvalidStateError") console.warn("効果音を再開できませんでした", err);
+          });
+        }
         return audioCtx;
       }
 
