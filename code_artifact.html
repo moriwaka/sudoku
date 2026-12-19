@@ -709,7 +709,8 @@
       background: var(--selected-bg);
     }
 
-    .cell.selected::after {
+    .cell.selected::after,
+    .cell:focus-visible::after {
       content: "";
       position: absolute;
       inset: 1px;
@@ -2163,8 +2164,19 @@
         lockDatabase ??= new Promise((resolve, reject) => {
           const request = indexedDB.open(STORAGE_KEY + "_locks", 1);
           request.onupgradeneeded = () => request.result.createObjectStore("mutex");
-          request.onsuccess = () => resolve(request.result);
+          request.onsuccess = () => {
+            const db = request.result;
+            db.onclose = () => { lockDatabase = null; };
+            db.onversionchange = () => {
+              db.close();
+              lockDatabase = null;
+            };
+            resolve(db);
+          };
           request.onerror = () => reject(request.error);
+        }).catch(err => {
+          lockDatabase = null;
+          throw err;
         });
         const db = await lockDatabase;
         return new Promise((resolve, reject) => {
@@ -3103,6 +3115,7 @@
         const busy = generating || blocked;
         boardEl.inert = state.paused || busy;
         savedGames.inert = busy;
+        copyBtn.disabled = shareUrlBtn.disabled = generating || !state.puzzle.length;
         restartBtn.disabled = busy || !state.puzzle.length;
         generateBtn.disabled = busy;
         diffButtons.forEach(btn => btn.disabled = busy);
@@ -3179,8 +3192,9 @@
             const d = JSON.parse(raw);
             const id = key.slice(prefix.length);
             if (!/^[0-9]{81}$/.test(id) || !valid(d?.puzzle, 9) || d.puzzle.join("") !== id ||
-                !valid(d.userBoard, 9) || d.puzzle.some((v,i) => v && v !== d.userBoard[i]) ||
-                [d.memos, d.autoMemoExcluded].some(a => a != null && !valid(a, ALL_CANDS))) continue;
+                !valid(d.userBoard, 9) || d.puzzle.some((v,i) => v && v !== d.userBoard[i])) continue;
+            // Loading can recover the board without damaged notes. Don't auto-delete it.
+            d.damagedNotes = [d.memos, d.autoMemoExcluded].some(a => a != null && !valid(a, ALL_CANDS));
             d.cleared = !d.userBoard.includes(0) && !!initSolverState(d.userBoard);
             games.push({ ...d, id, raw, time: Math.max(readTime(id), Number(d.elapsedSeconds) || 0) });
           } catch { /* Skip damaged entries. */ }
@@ -3190,31 +3204,42 @@
 
       const trimGames = document.getElementById("trimGames");
       function oldGames(games) {
-        return games.slice(30).filter(g => g.id !== state.puzzle.join("") &&
+        const latest = localStorage.getItem(latestKey);
+        return games.slice(30).filter(g => !g.damagedNotes && g.id !== latest && g.id !== state.puzzle.join("") &&
           (g.cleared || (g.userBoard.join("") === g.id && !g.hintsUsed && !g.answerViewed &&
             !g.memos?.some(Boolean) && !g.autoMemoExcluded?.some(Boolean))));
       }
 
-      trimGames.onclick = () => queueWrite(() => {
+      trimGames.onclick = () => {
+        let candidates;
         try {
-          const candidates = oldGames(listGames());
-          if (!candidates.length || !confirm("最新30件を残し、古いクリア済み・未入力の問題を" +
-              candidates.length + "件削除しますか？ 入力途中の問題は残ります。")) return;
-          let legacyId;
+          candidates = oldGames(listGames());
+        } catch {
+          showError("履歴を読み込めませんでした。");
+          return;
+        }
+        if (!candidates.length || !confirm("最新30件を残し、古いクリア済み・未入力の問題を" +
+            candidates.length + "件削除しますか？ 入力途中の問題は残ります。")) return;
+
+        // Other tabs can save during confirmation. Recheck eligibility under the lock.
+        queueWrite(() => {
           try {
-            legacyId = JSON.parse(localStorage.getItem(STORAGE_KEY))?.puzzle?.join("");
-          } catch { /* A damaged legacy entry should not block cleanup. */ }
-          for (const game of candidates) {
-            if (localStorage.getItem(prefix + game.id) !== game.raw) continue;
-            if (localStorage.getItem(latestKey) === game.id) continue;
-            if (legacyId === game.id) localStorage.removeItem(STORAGE_KEY);
-            localStorage.removeItem(prefix + game.id);
-            localStorage.removeItem(clockKey(game.id));
-            sessionStorage.removeItem("paused:" + game.id);
-          }
-          renderHistory();
-        } catch { showError("履歴を整理できませんでした。"); }
-      });
+            const approved = new Map(candidates.map(game => [game.id, game.raw]));
+            let legacyId;
+            try {
+              legacyId = JSON.parse(localStorage.getItem(STORAGE_KEY))?.puzzle?.join("");
+            } catch { /* A damaged legacy entry should not block cleanup. */ }
+            for (const game of oldGames(listGames())) {
+              if (approved.get(game.id) !== game.raw) continue;
+              if (legacyId === game.id) localStorage.removeItem(STORAGE_KEY);
+              localStorage.removeItem(prefix + game.id);
+              localStorage.removeItem(clockKey(game.id));
+              sessionStorage.removeItem("paused:" + game.id);
+            }
+            renderHistory();
+          } catch { showError("履歴を整理できませんでした。"); }
+        });
+      };
 
       savedGames.ontoggle = renderHistory;
       function renderHistory() {
@@ -3230,6 +3255,7 @@
             const progress = game.cleared ? "クリア済み" : "残り " + game.userBoard.filter(v => !v).length + " マス";
             const date = game.updatedAt ? new Date(game.updatedAt).toLocaleString("ja-JP") : "";
             btn.textContent = [DIFFICULTY_META[game.level]?.label, progress, formatTime(game.time), date].join(" · ");
+            if (game.damagedNotes) btn.textContent += " · 一部のメモを復元できません";
             btn.onclick = () => { location.hash = "p=" + game.id; };
             savedList.append(btn);
           }
@@ -3253,16 +3279,20 @@
       function runWorker(data, timeoutMs) {
         return new Promise((resolve, reject) => {
           const url = URL.createObjectURL(new Blob([appSource], { type: "text/javascript" }));
-          let worker;
+          let worker, timeout;
           try {
             worker = new Worker(url);
-            const timeout = setTimeout(() => {
+            timeout = setTimeout(() => {
               worker.terminate();
               resolve(null);
             }, timeoutMs);
             worker.onmessage = e => { clearTimeout(timeout); worker.terminate(); resolve(e.data); };
             worker.onerror = e => { clearTimeout(timeout); worker.terminate(); reject(e); };
             worker.postMessage(data);
+          } catch (err) {
+            clearTimeout(timeout);
+            worker?.terminate();
+            reject(err);
           } finally {
             URL.revokeObjectURL(url);
           }

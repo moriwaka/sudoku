@@ -14,7 +14,15 @@ writeFileSync(dir+'/game.html',html
       const STORAGE_KEY =`)
   .replace('Math.random() * (i + 1)', 'seededRandom() * (i + 1)')
   .replace('      initApp();', `
-      if (${Boolean(process.env.TEST_NO_WEB_LOCKS)}) Object.defineProperty(navigator,'locks',{value:undefined});
+      if (${Boolean(process.env.TEST_NO_WEB_LOCKS)}) {
+        Object.defineProperty(navigator,'locks',{value:undefined});
+        if (!location.hash && !localStorage.length) {
+          indexedDB.open = function () {
+            delete this.open;
+            throw new DOMException('Temporary failure', 'UnknownError');
+          };
+        }
+      }
       initApp().then(()=> {
         window.game = {idle:()=>pendingSave, validateAsync, state, applyHint, undoLastMove, inputNumber, saveProgress,
           copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, prefix, STORAGE_KEY};
@@ -64,6 +72,12 @@ try {
   await send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true});
   await send('Page.navigate',{url:pathToFileURL(dir+'/game.html').href});
   await ready();
+  if (process.env.TEST_NO_WEB_LOCKS) {
+    assert.equal(await run('saveWarning.hidden'),false);
+    await run('keepLocal.click()');
+    assert.equal(await run('saveWarning.hidden && !!localStorage.getItem(game.prefix+game.state.puzzle.join(""))'),true);
+    console.log('IndexedDB connection retry OK');
+  }
   assert.equal(await run('document.documentElement.scrollWidth <= 320'),true);
   assert.equal(await run('Array.from(document.querySelectorAll(".cell")).filter(c=>c.tabIndex===0).length'),1);
   assert.equal(await run(`(async()=>{
@@ -188,7 +202,7 @@ try {
     window.Worker=class {terminate(){} postMessage(){setTimeout(()=>this.onmessage({data:null}),30)}};
     const pending=game.requestNewPuzzle("easy");
     await Promise.resolve();
-    const locked=restartBtn.disabled && memoToggleBtn.disabled && toggleAnswerBtn.disabled && board.inert;
+    const locked=copyBtn.disabled && shareUrlBtn.disabled && restartBtn.disabled && memoToggleBtn.disabled && toggleAnswerBtn.disabled && board.inert;
     document.querySelector(".cell").click();
     await pending;
     window.Worker=original;
@@ -210,16 +224,31 @@ try {
       const puzzle=Array.from(id,Number);
       const userBoard=puzzle.slice();
       if(n===1) userBoard[0]=5;
-      localStorage.setItem(game.prefix+id, JSON.stringify({puzzle,userBoard,cleared:n===1,updatedAt:n,level:'easy'}));
+      const memos=n===3 ? 'damaged' : undefined;
+      localStorage.setItem(game.prefix+id, JSON.stringify({puzzle,userBoard,memos,cleared:n===1,updatedAt:n,level:'easy'}));
     }
     savedGames.open=true;
   })()`);
   await new Promise(r=>setTimeout(r,100));
   assert.equal(await run(`(async()=>{
+    if(!savedList.textContent.includes('一部のメモを復元できません')) throw Error('missing recoverable game');
     localStorage.setItem(game.STORAGE_KEY, "{");
-    trimGames.click(); await game.idle();
+    const original=window.confirm;
+    let confirmed=false;
+    window.confirm=()=>{
+      confirmed=true;
+      const key=game.prefix+String(4).padStart(81,'0');
+      const changed=JSON.parse(localStorage.getItem(key));
+      changed.userBoard[0]=7;
+      localStorage.setItem(key,JSON.stringify(changed));
+      return true;
+    };
+    trimGames.click();
+    window.confirm=original;
+    if(!confirmed) throw Error('confirmation must precede the asynchronous lock');
+    await game.idle();
     const exists=n=>!!localStorage.getItem(game.prefix+String(n).padStart(81,'0'));
-    return exists(1) && !exists(2) && exists(33);
+    return exists(1) && !exists(2) && exists(3) && exists(4) && exists(33);
   })()`),true);
   console.log('history cleanup protects in-progress and recent games OK');
   const wrong=await run(`(async()=>{
@@ -302,6 +331,10 @@ try {
   assert.equal(await run(`(async()=>{
     const original=Worker;
     let terminated=false;
+    window.Worker=class {terminate(){terminated=true} postMessage(){throw Error("post failed")}};
+    const fallback=await game.validateAsync(game.state.puzzle);
+    if(!terminated || fallback?.grade!==game.state.level) throw Error("worker cleanup");
+    terminated=false;
     window.Worker=class {terminate(){terminated=true} postMessage(){}};
     try { return await game.validateAsync(game.state.puzzle)===null && terminated; }
     finally { window.Worker=original; }
