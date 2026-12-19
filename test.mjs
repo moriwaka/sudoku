@@ -25,7 +25,7 @@ writeFileSync(dir+'/game.html',html
       }
       initApp().then(()=> {
         window.game = {idle:()=>pendingSave, validateAsync, state, applyHint, undoLastMove, inputNumber, saveProgress,
-          copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, prefix, STORAGE_KEY};
+          copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, formatHintTechnique, prefix, STORAGE_KEY};
       });
 `));
 const chrome = spawn(process.env.CHROME_BIN || 'google-chrome',['--headless','--remote-debugging-pipe','--user-data-dir='+dir+'/profile'],
@@ -390,6 +390,20 @@ try {
     '(async()=>{'+(i?'game.applyHint()':'autoMemoToggleBtn.click()')+';await game.idle();return saveWarning.hidden})()')));
   assert.deepEqual(results.map(r=>r.result.value).sort(),[false,true]);
   console.log('concurrent tabs retain one revision and report one conflict OK');
+
+  assert.deepEqual(await run(`[
+    game.formatHintTechnique([], '隠れたシングル'),
+    game.formatHintTechnique(['ポインティング'], '隠れたシングル'),
+    game.formatHintTechnique(['裸のペア', 'ボックス・ライン削減'], '裸のシングル'),
+    game.formatHintTechnique(['裸のペア', 'ポインティング', '隠れたペア'], '隠れたシングル')
+  ]`), [
+    '隠れたシングル',
+    'ポインティング → 隠れたシングル',
+    '裸のペア、ボックス・ライン削減 → 裸のシングル',
+    '裸のペアほか2種 → 隠れたシングル'
+  ]);
+  assert.equal(html.includes('中級手筋＋'), false);
+  console.log('hint technique labels OK');
 } finally {
   clearTimeout(timeout);
   chrome.kill();

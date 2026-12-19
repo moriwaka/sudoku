@@ -2532,6 +2532,14 @@
         return `${uName}の中で ${digit} を入れられる空きマスは ${pos} だけだからです（同じ範囲の他の空きマスは、交差する行・列・ブロックに ${digit} があります）。`;
       }
 
+      function formatHintTechnique(prepTechs, finalTech) {
+        if (prepTechs.length === 0) return finalTech;
+        const lead = prepTechs.length <= 2
+          ? prepTechs.join("、")
+          : `${prepTechs[0]}ほか${prepTechs.length - 1}種`;
+        return `${lead} → ${finalTech}`;
+      }
+
       function findLogicalHint(board, preferredIdx) {
         const init = initSolverState(board);
         if (!init) return null;
@@ -2581,6 +2589,11 @@
 
         // 2. 盤面全体から論理ステップで次に決まる1マスを探索
         const prepSteps = [];
+        const prepTechs = [];
+        const addPrepStep = (tech, text) => {
+          prepSteps.push(text);
+          if (!prepTechs.includes(tech)) prepTechs.push(tech);
+        };
         for (let iter = 0; iter < 30; iter++) {
           // 裸のシングル
           for (let i = 0; i < 81; i++) {
@@ -2589,7 +2602,7 @@
               return {
                 target: i,
                 digit: d,
-                technique: prepSteps.length > 0 ? "中級手筋＋裸のシングル" : "裸のシングル",
+                technique: formatHintTechnique(prepTechs, "裸のシングル"),
                 steps: prepSteps,
                 summary: describeNakedSingle(i, d, prepSteps.length > 0)
               };
@@ -2620,7 +2633,7 @@
                 return {
                   target,
                   digit: d,
-                  technique: prepSteps.length > 0 ? "中級手筋＋隠れたシングル" : "隠れたシングル",
+                  technique: formatHintTechnique(prepTechs, "隠れたシングル"),
                   steps: prepSteps,
                   summary: describeHiddenSingle(target, d, unit, prepSteps.length > 0)
                 };
@@ -2655,7 +2668,7 @@
                   }
                   if (changed) {
                     const ds = maskToDigits(mask);
-                    prepSteps.push(`【裸のペア】${formatUnitName(unit)}の ${formatCellPos(pairCells[a])}・${formatCellPos(pairCells[b])} はどちらも候補が {${ds.join(", ")}} のみなので、同じ範囲の他のマスから ${ds.join("・")} を除外できます。`);
+                    addPrepStep("裸のペア", `【裸のペア】${formatUnitName(unit)}の ${formatCellPos(pairCells[a])}・${formatCellPos(pairCells[b])} はどちらも候補が {${ds.join(", ")}} のみなので、同じ範囲の他のマスから ${ds.join("・")} を除外できます。`);
                     progressed = true;
                   }
                 }
@@ -2697,7 +2710,7 @@
                   }
                 }
                 if (changed) {
-                  prepSteps.push(`【ポインティング】${formatBoxName(b)}で ${d} の候補が第${row + 1}行に並んでいるため、第${row + 1}行の他のブロックのマスから ${d} を除外できます。`);
+                  addPrepStep("ポインティング", `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${row + 1}行に並んでいるため、第${row + 1}行の他のブロックのマスから ${d} を除外できます。`);
                   progressed = true;
                 }
               }
@@ -2713,7 +2726,7 @@
                   }
                 }
                 if (changed) {
-                  prepSteps.push(`【ポインティング】${formatBoxName(b)}で ${d} の候補が第${col + 1}列に並んでいるため、第${col + 1}列の他のブロックのマスから ${d} を除外できます。`);
+                  addPrepStep("ポインティング", `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${col + 1}列に並んでいるため、第${col + 1}列の他のブロックのマスから ${d} を除外できます。`);
                   progressed = true;
                 }
               }
@@ -2751,7 +2764,7 @@
                   }
                 }
                 if (changed) {
-                  prepSteps.push(`【ボックス・ライン削減】${formatUnitName(unit)}で ${d} の候補が${formatBoxName(box)}内に限定されるため、${formatBoxName(box)}の他のマスから ${d} を除外できます。`);
+                  addPrepStep("ボックス・ライン削減", `【ボックス・ライン削減】${formatUnitName(unit)}で ${d} の候補が${formatBoxName(box)}内に限定されるため、${formatBoxName(box)}の他のマスから ${d} を除外できます。`);
                   progressed = true;
                 }
               }
@@ -2791,7 +2804,7 @@
                     changed = true;
                   }
                   if (changed) {
-                    prepSteps.push(`【隠れたペア】${formatUnitName(unit)}で ${p1.d}・${p2.d} が入るのは ${formatCellPos(p1.a)}・${formatCellPos(p1.b)} だけなので、この2マスから他の候補を除外できます。`);
+                    addPrepStep("隠れたペア", `【隠れたペア】${formatUnitName(unit)}で ${p1.d}・${p2.d} が入るのは ${formatCellPos(p1.a)}・${formatCellPos(p1.b)} だけなので、この2マスから他の候補を除外できます。`);
                     progressed = true;
                   }
                 }
