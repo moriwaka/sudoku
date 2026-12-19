@@ -403,6 +403,7 @@ try {
     '裸のペアほか2種 → 隠れたシングル'
   ]);
   assert.equal(html.includes('中級手筋＋'), false);
+  assert.equal(html.includes('基本・中級'), false);
   console.log('hint technique labels OK');
 } finally {
   clearTimeout(timeout);

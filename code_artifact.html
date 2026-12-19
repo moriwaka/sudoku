@@ -2814,7 +2814,7 @@
           if (!progressed) break;
         }
 
-        // 3. 基本・中級手筋だけでは確定しない場合（仮置き・背理法）
+        // 3. このヒントで扱う手筋だけでは確定しない場合（仮置き・背理法）
         let bestIdx = -1;
         let bestCount = 10;
         for (let i = 0; i < 81; i++) {
@@ -2832,7 +2832,7 @@
         const allDigits = maskToDigits(cands[bestIdx]);
         const otherDigits = allDigits.filter((d) => d !== correctDigit);
         const summary = otherDigits.length > 0
-          ? `基本・中級の手筋だけでは直接決まらない局面です。候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）で ${otherDigits.join(" や ")} を仮置きして進めると矛盾が生じるため、${correctDigit} に決まります。`
+          ? `このヒントで扱う手筋（裸のシングル、隠れたシングル、裸のペア、隠れたペア、ポインティング、ボックス・ライン削減）だけでは直接決まらない局面です。候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）で ${otherDigits.join(" や ")} を仮置きして進めると矛盾が生じるため、${correctDigit} に決まります。`
           : `他の候補を仮置きすると矛盾が生じるため、${formatCellPos(bestIdx)}は ${correctDigit} に決まります。`;
 
         return {
