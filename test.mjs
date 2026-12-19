@@ -102,6 +102,26 @@ try {
     }
   })()`),true);
   console.log('audio resume rejection and retry OK');
+  assert.equal(await run(`(()=>{
+    const s=game.state, start=s.selectedIdx;
+    const key=(key,repeat=false,isComposing=false)=>
+      document.dispatchEvent(new KeyboardEvent('keydown',{key,repeat,isComposing}));
+    const digit=String(s.solution[start]);
+    key(digit,true);
+    key('m',true);
+    key('a',true);
+    key(digit,false,true);
+    if(s.history.length || s.memoMode || s.autoMemo || s.userBoard[start]) return false;
+    key(digit);
+    key(digit,true);
+    if(s.userBoard[start]!==Number(digit) || s.history.length!==1) return false;
+    game.undoLastMove();
+    key('ArrowRight',true);
+    if(s.selectedIdx===start) return false;
+    key('ArrowLeft',true);
+    return s.selectedIdx===start;
+  })()`),true);
+  console.log('keyboard repeat and composition OK');
   const board=await run(`(()=>{
     const {state,applyHint,undoLastMove}=game;
     applyHint(); undoLastMove();
@@ -192,6 +212,14 @@ try {
   sessionId=second;
   await run('autoMemoToggleBtn.click()');
   assert.equal(await run('!saveWarning.hidden && board.inert && hintBtn.disabled'),true);
+  assert.equal(await run(`(async()=>{
+    const key=game.prefix+game.state.puzzle.join('');
+    const newer=JSON.stringify({...JSON.parse(localStorage.getItem(key)),answerViewed:true});
+    window.confirm=()=>{localStorage.setItem(key,newer);return true};
+    keepLocal.click();
+    await game.idle();
+    return localStorage.getItem(key)===newer && !saveWarning.hidden && board.inert;
+  })()`),true);
   await run('window.confirm=()=>true;window.leaving=true;loadOther.click()').catch(()=>{});
   await ready();
   assert.equal(await run('game.state.hintsUsed'),1);
@@ -210,14 +238,23 @@ try {
   })()`),true);
   assert.equal(await run(`(()=>{
     const s=game.state;
-    for(let i=0;i<81;i++) if(!s.userBoard[i]){
-      s.selectedIdx=i;game.inputNumber(s.solution[i]);
-    }
+    const original=window.AudioContext;
+    let attempts=0;
+    window.AudioContext=class {
+      constructor(){attempts++;throw new DOMException("Audio unavailable","NotSupportedError")}
+    };
+    try {
+      for(let i=0;i<81;i++) if(!s.userBoard[i]){
+        s.selectedIdx=i;game.inputNumber(s.solution[i]);
+      }
+    } finally { window.AudioContext=original; }
+    if(!attempts || !clearBanner.classList.contains('visible')) throw Error('audio failure interrupted completion');
     const score=clearBanner.textContent;
     toggleAnswerBtn.click();
     return s.cleared && !s.answerViewed && clearBanner.textContent===score;
   })()`),true);
-  console.log('generation failure recovery and final score OK');
+  assert.equal(await run('JSON.parse(localStorage.getItem(game.prefix+game.state.puzzle.join(""))).cleared'),true);
+  console.log('audio unavailable, generation failure recovery and final score OK');
   await run(`(()=>{
     for(let n=1;n<=33;n++){
       const id=String(n).padStart(81,'0');

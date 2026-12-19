@@ -1936,10 +1936,18 @@
         });
       }
 
+      // Audio failures must never interrupt rendering or persistence.
+      function playSound(effect, count) {
+        try {
+          const ctx = getAudio();
+          if (ctx) effect(ctx, count);
+        } catch (err) {
+          console.warn("効果音を再生できませんでした", err);
+        }
+      }
+
       // 行・列・ブロックが揃ったとき：揃った数が多いほど音が華やかになる
-      function playUnitSound(count) {
-        const ctx = getAudio();
-        if (!ctx) return;
+      function playUnitSound(ctx, count) {
         const t = ctx.currentTime + 0.02;
         const base = [1046.5, 1318.5, 1568.0];          // ド・ミ・ソ
         const extra = [2093.0, 2637.0];                  // 高いド・ミ
@@ -1950,9 +1958,7 @@
       }
 
       // クリアしたときの短いファンファーレ
-      function playClearSound() {
-        const ctx = getAudio();
-        if (!ctx) return;
+      function playClearSound(ctx) {
         const t = ctx.currentTime + 0.05;
         const run = [523.25, 659.25, 783.99, 1046.5];    // ドミソド
         run.forEach((f, i) => playBell(ctx, f, t + i * 0.11, 0.45, 0.1));
@@ -1976,8 +1982,7 @@
         }
         syncSoundButton();
         if (soundOn) {
-          const ctx = getAudio();
-          if (ctx) playBell(ctx, 1318.5, ctx.currentTime + 0.02, 0.35, 0.07);
+          playSound(ctx => playBell(ctx, 1318.5, ctx.currentTime + 0.02, 0.35, 0.07));
         }
         showToast(soundOn ? "効果音をONにしました" : "効果音をOFFにしました");
       }
@@ -2132,6 +2137,7 @@
       const prefix = STORAGE_KEY + ":";
       const latestKey = STORAGE_KEY + "_latest";
       let snapshot = null;
+      let conflictingRevision = null;
       const clockKey = id => STORAGE_KEY + "_time:" + id;
       function readTime(id) {
         const n = Number(localStorage.getItem(clockKey(id)));
@@ -2199,7 +2205,7 @@
       function queueWrite(action, edit = true) {
         if (edit) pendingEdits++;
         pendingSave = withStorageLock(action)
-          .catch(() => warnSave("進捗を保存できません。"))
+          .catch(() => { if (!blocked) warnSave("進捗を保存できません。"); })
           .finally(() => { if (edit) pendingEdits--; });
         return pendingSave;
       }
@@ -2225,7 +2231,9 @@
           return;
         }
         try {
-          if (localStorage.getItem(key) !== snapshot) {
+          const current = localStorage.getItem(key);
+          if (current !== snapshot) {
+            conflictingRevision = current;
             warnSave("別のタブで盤面が変更されました。残す進捗を選んでください。", true);
             return;
           }
@@ -2274,7 +2282,8 @@
       keepLocal.onclick = () => {
         if (blocked) {
           if (!confirm("別のタブの進捗を、このタブの内容で上書きしますか？")) return;
-          try { snapshot = localStorage.getItem(prefix + state.puzzle.join("")); } catch { return; }
+          // Only authorize overwriting the exact revision that triggered the warning.
+          snapshot = conflictingRevision;
           blocked = false;
         }
         lastTick = performance.now();
@@ -2444,7 +2453,7 @@
         }
 
         checkCompletion();
-        if (!state.cleared && completedUnits > 0) playUnitSound(completedUnits);
+        if (!state.cleared && completedUnits > 0) playSound(playUnitSound, completedUnits);
         saveProgress();
         renderBoard();
       }
@@ -2919,7 +2928,7 @@
         const hintCompletedUnits = queueUnitCompleteFx(target);
 
         checkCompletion();
-        if (!state.cleared && hintCompletedUnits > 0) playUnitSound(hintCompletedUnits);
+        if (!state.cleared && hintCompletedUnits > 0) playSound(playUnitSound, hintCompletedUnits);
         saveProgress();
         renderBoard();
         showToast(`ヒント：${pos} に ${correctDigit} を入れました（${hint.technique}）`);
@@ -3093,7 +3102,7 @@
 
         if (justCleared) {
           launchConfetti();
-          playClearSound();
+          playSound(playClearSound);
         }
         resetFx();
         fx.origin = -1;
@@ -3508,14 +3517,16 @@
       });
 
       document.addEventListener("keydown", (e) => {
-        if (blocked || generating) return;
+        if (blocked || generating || e.isComposing) return;
+        const arrow = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key);
+        if (e.repeat && !arrow) return;
         if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) {
           e.preventDefault();
           undoLastMove();
           return;
         }
         if (e.ctrlKey || e.metaKey || e.altKey || state.paused) return;
-        if (e.key >= "1" && e.key <= "9") {
+        if (/^[1-9]$/.test(e.key)) {
           e.preventDefault();
           inputNumber(Number(e.key));
         } else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") {
@@ -3529,7 +3540,7 @@
         } else if (e.key === "a" || e.key === "A") {
           e.preventDefault();
           toggleAutoMemo();
-        } else if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+        } else if (arrow) {
           e.preventDefault();
           let idx = state.selectedIdx < 0 ? 0 : state.selectedIdx;
           let r = Math.floor(idx / 9);
