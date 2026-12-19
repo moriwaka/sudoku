@@ -1,0 +1,188 @@
+import {spawn} from 'node:child_process';
+import {mkdtempSync, rmSync, readFileSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+
+const dir = mkdtempSync(tmpdir() + '/sudoku-');
+const html = readFileSync(new URL('code_artifact.html', import.meta.url),'utf8');
+writeFileSync(dir+'/game.html',html.replace('      initApp();', `
+      initApp();
+      window.game = {state, applyHint, undoLastMove, inputNumber, saveProgress,
+        countSolutions, requestNewPuzzle, generateAsync, renderBoard, prefix, STORAGE_KEY};
+`));
+const chrome = spawn(process.env.CHROME_BIN || 'google-chrome',['--headless','--remote-debugging-pipe','--user-data-dir='+dir+'/profile'],
+  {stdio:['ignore','ignore','ignore','pipe','pipe']});
+const exited = new Promise(resolve => chrome.once('close', resolve));
+chrome.stdio[4].setEncoding('utf8');
+let buffer = '', id = 0, sessionId;
+const pending = new Map();
+chrome.stdio[4].on('data', data => {
+  buffer += data;
+  const parts = buffer.split('\0');
+  buffer = parts.pop();
+  for (const part of parts) {
+    const msg = JSON.parse(part);
+    pending.get(msg.id)?.(msg);
+    pending.delete(msg.id);
+  }
+});
+function send(method, params={}) {
+  return new Promise((resolve,reject)=>{
+    pending.set(++id, msg=>msg.error ? reject(Error(msg.error.message)) : resolve(msg.result));
+    chrome.stdio[3].write(JSON.stringify({method,params,id,sessionId})+'\0');
+  });
+}
+async function run(expression) {
+  const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+  if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || expression);
+  return r.result.value;
+}
+const timeout=setTimeout(()=>chrome.kill(),60000);
+async function ready() {
+  for(let i=0;i<100;i++){
+    await new Promise(r=>setTimeout(r,50));
+    if(await run('!!window.game && !window.leaving').catch(()=>false)) return;
+  }
+  throw Error('game did not load');
+}
+try {
+  const {targetId}=await send('Target.createTarget',{url:'about:blank'});
+  ({sessionId}=await send('Target.attachToTarget',{targetId,flatten:true}));
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true});
+  await send('Page.navigate',{url:pathToFileURL(dir+'/game.html').href});
+  await ready();
+  assert.equal(await run('document.documentElement.scrollWidth <= 320'),true);
+  assert.equal(await run('Array.from(document.querySelectorAll(".cell")).filter(c=>c.tabIndex===0).length'),1);
+  const board=await run(`(()=>{
+    const {state,applyHint,undoLastMove}=game;
+    applyHint(); undoLastMove();
+    if(state.hintExplanation || state.hintsUsed!==1) throw Error("undo");
+    autoMemoToggleBtn.click(); memoToggleBtn.click();
+    const i=state.selectedIdx;
+    game.inputNumber(state.solution[i]);
+    const mask=state.autoMemoExcluded[i];
+    autoMemoToggleBtn.click(); autoMemoToggleBtn.click();
+    if(!mask || state.autoMemoExcluded[i]!==mask) throw Error("mask");
+    state.history=Array(60).fill(null);
+    state.checkErrors=true;
+    const n=state.puzzle.slice(Math.floor(i/9)*9,Math.floor(i/9)*9+9).find(Boolean);
+    if(n) game.inputNumber(n);
+    if(!state.checkErrors || state.history.length!==60) throw Error("invalid memo");
+    memoToggleBtn.click(); applyHint();
+    toggleAnswerBtn.click();
+    for(const key of ['a','m']) document.dispatchEvent(new KeyboardEvent('keydown',{key}));
+    if(!state.autoMemo || state.memoMode) throw Error('shortcuts');
+    toggleAnswerBtn.click();
+    return state.userBoard.join('');
+  })()`);
+  await run('window.leaving=true');
+  await send('Page.reload'); await ready();
+  assert.equal(await run('game.state.userBoard.join("")'),board);
+  assert.equal(await run('game.state.autoMemo && game.state.answerViewed && game.state.hintsUsed===2'),true);
+  console.log('reload, undo, memo, keyboard, narrow layout OK');
+  await run('window.confirm=()=>true;window.Worker=class extends Worker {postMessage(x){window.workerUsed=true;super.postMessage(x)}}');
+  for(const level of ['easy','medium','hard','simple']){
+    await run('game.requestNewPuzzle("'+level+'")');
+    assert.equal(await run('game.state.level'),level);
+    assert.equal(await run('game.state.evaluation.grade'),level);
+    assert.equal(await run('game.countSolutions(game.state.puzzle,2)'),1);
+    console.log(level,'OK');
+  }
+  assert.equal(await run('window.workerUsed'),true);
+  await run('window.leaving=true;history.go(-4)'); await ready();
+  assert.equal(await run('game.state.userBoard.join("")'),board);
+  console.log('history OK');
+  await run(`(()=>{
+    const key=game.prefix+game.state.puzzle.join('');
+    const data=JSON.parse(localStorage.getItem(key));
+    data.elapsedSeconds=123;
+    localStorage.setItem(key,JSON.stringify(data));
+    game.saveProgress();
+    if(JSON.parse(localStorage.getItem(key)).elapsedSeconds!==123) throw Error('stale write');
+    data.solution=Array(81).fill(0);
+    data.cleared=true;
+    data.memos=Array(81).fill(-1);
+    localStorage.setItem(game.STORAGE_KEY,JSON.stringify(data));
+    localStorage.removeItem(key);
+    window.leaving=true;
+  })()`);
+  await send('Page.reload'); await ready();
+  assert.equal(await run('game.state.userBoard.join("")'),board);
+  assert.equal(await run('game.state.elapsedSeconds>=123 && !game.state.cleared && game.state.solution.every(Boolean) && !game.state.memos.some(Boolean)'),true);
+  console.log('stale write, legacy migration and validation OK');
+  await run('pauseBtn.click(); window.leaving=true');
+  await send('Page.reload'); await ready();
+  assert.equal(await run('game.state.paused && board.inert && toggleAnswerBtn.disabled'),true);
+  await run('resumeOverlayBtn.click();game.applyHint();pauseBtn.click()');
+  assert.equal(await run('hintExplainBox.offsetHeight'),0);
+  await run('resumeOverlayBtn.click();savedGames.open=true');
+  await new Promise(r=>setTimeout(r,100));
+  assert.equal(await run('savedList.childElementCount>=4'),true);
+  await run('window.confirm=()=>true;restartBtn.click()');
+  assert.equal(await run('game.state.elapsedSeconds===0 && game.state.hintsUsed===0 && game.state.userBoard.join("")===game.state.puzzle.join("")'),true);
+  console.log('pause, history menu and restart OK');
+
+  const first=sessionId;
+  const url=await run('location.href');
+  const t=await send('Target.createTarget',{url:'about:blank'});
+  sessionId=(await send('Target.attachToTarget',{targetId:t.targetId,flatten:true})).sessionId;
+  const second=sessionId;
+  await send('Page.navigate',{url}); await ready();
+  await new Promise(r=>setTimeout(r,5500));
+  assert.equal(await run('saveWarning.hidden && game.state.elapsedSeconds>=5'),true);
+  sessionId=first;
+  assert.equal(await run('saveWarning.hidden'),true);
+  await run('game.applyHint()');
+  assert.equal(await run('saveWarning.hidden'),true);
+  sessionId=second;
+  await run('autoMemoToggleBtn.click()');
+  assert.equal(await run('!saveWarning.hidden && board.inert && hintBtn.disabled'),true);
+  await run('window.confirm=()=>true;window.leaving=true;loadOther.click()').catch(()=>{});
+  await ready();
+  assert.equal(await run('game.state.hintsUsed'),1);
+  console.log('two tabs, timer isolation and conflict recovery OK');
+  await run('window.confirm=()=>true;restartBtn.click()');
+  assert.equal(await run(`(async()=>{
+    const original=Worker;
+    window.Worker=class {terminate(){} postMessage(){setTimeout(()=>this.onmessage({data:null}),30)}};
+    const pending=game.requestNewPuzzle("easy");
+    const locked=memoToggleBtn.disabled && toggleAnswerBtn.disabled && board.inert;
+    document.querySelector(".cell").click();
+    await pending;
+    window.Worker=original;
+    return locked && !memoToggleBtn.disabled && !generateBtn.disabled && !board.inert;
+  })()`),true);
+  assert.equal(await run(`(()=>{
+    const s=game.state;
+    for(let i=0;i<81;i++) if(!s.userBoard[i]){
+      s.selectedIdx=i;game.inputNumber(s.solution[i]);
+    }
+    const score=clearBanner.textContent;
+    toggleAnswerBtn.click();
+    return s.cleared && !s.answerViewed && clearBanner.textContent===score;
+  })()`),true);
+  console.log('generation failure recovery and final score OK');
+  await run(`(()=>{
+    for(let n=1;n<=33;n++){
+      const id=String(n).padStart(81,'0');
+      const puzzle=Array.from(id,Number);
+      const userBoard=puzzle.slice();
+      if(n===1) userBoard[0]=5;
+      localStorage.setItem(game.prefix+id, JSON.stringify({puzzle,userBoard,updatedAt:n,level:'easy'}));
+    }
+    savedGames.open=true;
+  })()`);
+  await new Promise(r=>setTimeout(r,100));
+  assert.equal(await run(`(()=>{
+    trimGames.click();
+    const exists=n=>!!localStorage.getItem(game.prefix+String(n).padStart(81,'0'));
+    return exists(1) && !exists(2) && exists(33);
+  })()`),true);
+  console.log('history cleanup protects in-progress and recent games OK');
+} finally {
+  clearTimeout(timeout);
+  chrome.kill();
+  await exited;
+  rmSync(dir,{recursive:true,force:true,maxRetries:3});
+}
