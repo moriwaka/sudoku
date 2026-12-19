@@ -1666,6 +1666,7 @@
               if (removed >= maxHoles) break;
               if (puzzle[pos] === 0) continue;
               const sym = 80 - pos;
+              if (pos !== sym && removed + 2 > maxHoles) continue;
               const b1 = puzzle[pos];
               const b2 = puzzle[sym];
               puzzle[pos] = 0;
@@ -1983,6 +1984,12 @@
         errorBoxEl.classList.remove("visible");
       }
 
+      function clearToast() {
+        clearTimeout(toastTimer);
+        toastTextEl.classList.remove("show");
+        toastTextEl.textContent = "";
+      }
+
       function showToast(message) {
         toastTextEl.textContent = message;
         toastTextEl.classList.remove("show");
@@ -2042,6 +2049,7 @@
         if (state.cleared || state.showAnswer || generating || blocked) return;
         updateClock();
         state.paused = nextPaused;
+        if (nextPaused) clearToast();
         try { sessionStorage.setItem("paused:" + state.puzzle.join(""), String(nextPaused)); } catch {}
         saveProgress(false);
         renderBoard();
@@ -2127,6 +2135,10 @@
       function readTime(id) {
         const n = Number(localStorage.getItem(clockKey(id)));
         return Number.isSafeInteger(n) && n > 0 ? n : 0;
+      }
+
+      function confirmDiscardUnsaved() {
+        return saveWarning.hidden || confirm("保存できていない進捗が失われる可能性があります。別の問題に移りますか？");
       }
 
       function warnSave(message, conflict = false) {
@@ -3067,6 +3079,7 @@
 
       let generating = false;
       function openPuzzle(result) {
+        clearToast();
         const board = result.userBoard || result.puzzle.slice();
         Object.assign(state, {
           puzzle: result.puzzle, solution: result.solution, evaluation: result.evaluation,
@@ -3126,11 +3139,14 @@
           const candidates = oldGames(listGames());
           if (!candidates.length || !confirm("最新30件を残し、古いクリア済み・未入力の問題を" +
               candidates.length + "件削除しますか？ 入力途中の問題は残ります。")) return;
+          let legacyId;
+          try {
+            legacyId = JSON.parse(localStorage.getItem(STORAGE_KEY))?.puzzle?.join("");
+          } catch { /* A damaged legacy entry should not block cleanup. */ }
           for (const game of candidates) {
             if (localStorage.getItem(prefix + game.id) !== game.raw) continue;
             if (localStorage.getItem(latestKey) === game.id) continue;
-            const legacy = localStorage.getItem(STORAGE_KEY);
-            if (legacy && JSON.parse(legacy)?.puzzle?.join("") === game.id) localStorage.removeItem(STORAGE_KEY);
+            if (legacyId === game.id) localStorage.removeItem(STORAGE_KEY);
             localStorage.removeItem(prefix + game.id);
             localStorage.removeItem(clockKey(game.id));
             sessionStorage.removeItem("paused:" + game.id);
@@ -3153,7 +3169,7 @@
             const progress = game.cleared ? "クリア済み" : "残り " + game.userBoard.filter(v => !v).length + " マス";
             const date = game.updatedAt ? new Date(game.updatedAt).toLocaleString("ja-JP") : "";
             btn.textContent = [DIFFICULTY_META[game.level]?.label, progress, formatTime(game.time), date].join(" · ");
-            btn.onclick = () => { location.hash = "p=" + game.id; };
+            btn.onclick = () => { if (confirmDiscardUnsaved()) location.hash = "p=" + game.id; };
             savedList.append(btn);
           }
           if (!savedList.childElementCount) savedList.textContent = "ほかの問題はありません";
@@ -3195,7 +3211,8 @@
 
       async function requestNewPuzzle(level = state.level) {
         if (generating || blocked) return;
-        if (!state.cleared && state.puzzle.length && (state.history.length ||
+        if (!confirmDiscardUnsaved()) return;
+        if (saveWarning.hidden && !state.cleared && state.puzzle.length && (state.history.length ||
             state.userBoard.some((n,i) => n !== state.puzzle[i]) ||
             state.memos.some(Boolean) || state.autoMemoExcluded.some(Boolean)) &&
             !confirm("新しい問題を作りますか？ 今の問題にはブラウザの戻る操作で戻れます。")) return;
@@ -3261,13 +3278,14 @@
             textarea.style.position = "fixed";
             textarea.style.opacity = "0";
             document.body.appendChild(textarea);
-            textarea.select();
-            const ok = document.execCommand("copy");
-            document.body.removeChild(textarea);
-            if (ok) {
+            const previousFocus = document.activeElement;
+            try {
+              textarea.select();
+              if (!document.execCommand("copy")) throw new Error("execCommand failed");
               showToast(successMsg);
-            } else {
-              throw new Error("execCommand failed");
+            } finally {
+              textarea.remove();
+              previousFocus?.focus({ preventScroll: true });
             }
           } catch (fallbackErr) {
             showError("コピーに失敗しました。ブラウザのクリップボード権限を確認してください。");

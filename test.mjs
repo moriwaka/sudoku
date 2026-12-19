@@ -9,7 +9,7 @@ const html = readFileSync(new URL('code_artifact.html', import.meta.url),'utf8')
 writeFileSync(dir+'/game.html',html.replace('      initApp();', `
       initApp();
       window.game = {state, applyHint, undoLastMove, inputNumber, saveProgress,
-        countSolutions, requestNewPuzzle, generateAsync, renderBoard, prefix, STORAGE_KEY};
+        copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, prefix, STORAGE_KEY};
 `));
 const chrome = spawn(process.env.CHROME_BIN || 'google-chrome',['--headless','--remote-debugging-pipe','--user-data-dir='+dir+'/profile'],
   {stdio:['ignore','ignore','ignore','pipe','pipe']});
@@ -86,6 +86,8 @@ try {
     await run('game.requestNewPuzzle("'+level+'")');
     assert.equal(await run('game.state.level'),level);
     assert.equal(await run('game.state.evaluation.grade'),level);
+    const holes=await run("game.state.puzzle.filter(v=>!v).length");
+    assert.ok(holes <= ({simple:42,easy:48,medium:64,hard:64})[level]);
     assert.equal(await run('game.countSolutions(game.state.puzzle,2)'),1);
     console.log(level,'OK');
   }
@@ -116,6 +118,7 @@ try {
   assert.equal(await run('game.state.paused && board.inert && toggleAnswerBtn.disabled'),true);
   await run('resumeOverlayBtn.click();game.applyHint();pauseBtn.click()');
   assert.equal(await run('hintExplainBox.offsetHeight'),0);
+  assert.equal(await run('toastText.textContent'), '');
   await run('resumeOverlayBtn.click();savedGames.open=true');
   await new Promise(r=>setTimeout(r,100));
   assert.equal(await run('savedList.childElementCount>=4'),true);
@@ -178,6 +181,7 @@ try {
   })()`);
   await new Promise(r=>setTimeout(r,100));
   assert.equal(await run(`(()=>{
+    localStorage.setItem(game.STORAGE_KEY, "{");
     trimGames.click();
     const exists=n=>!!localStorage.getItem(game.prefix+String(n).padStart(81,'0'));
     return exists(1) && !exists(2) && exists(33);
@@ -195,6 +199,30 @@ try {
   assert.equal(await run('game.state.selectedIdx'),wrong);
   assert.equal(await run('game.inputNumber(game.state.solution[game.state.selectedIdx]);game.state.cleared'),true);
   console.log('full incorrect board recovery OK');
+  assert.equal(await run(`(async()=>{
+    const original=Storage.prototype.setItem;
+    try {
+      Storage.prototype.setItem=()=>{throw new DOMException("full","QuotaExceededError")};
+      game.saveProgress();
+      let prompted=false;
+      window.confirm=()=>{prompted=true;return false};
+      const before=location.href;
+      await game.requestNewPuzzle("simple");
+      return prompted && before===location.href && !saveWarning.hidden;
+    } finally { Storage.prototype.setItem=original; }
+  })()`),true);
+  await run('keepLocal.click()');
+  assert.equal(await run('saveWarning.hidden'),true);
+  console.log('failed save navigation and retry OK');
+  assert.equal(await run(`(async()=>{
+    Object.defineProperty(navigator,'clipboard',{value:null,configurable:true});
+    document.execCommand=()=>{throw Error('copy denied')};
+    generateBtn.focus();
+    await game.copyTextSafe('test','ok');
+    return !document.querySelector('textarea') && document.activeElement===generateBtn &&
+      errorBox.textContent.includes('コピーに失敗');
+  })()`),true);
+  console.log('clipboard fallback cleanup OK');
 } finally {
   clearTimeout(timeout);
   chrome.kill();
