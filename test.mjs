@@ -35,19 +35,33 @@ const exited = new Promise(resolve => chrome.once('close', resolve));
 chrome.stdio[4].setEncoding('utf8');
 let buffer = '', id = 0, sessionId;
 const pending = new Map();
+let browserError;
+function browserFailed(error) {
+  browserError ??= error;
+  for (const {reject} of pending.values()) reject(browserError);
+  pending.clear();
+}
+chrome.on('error', browserFailed);
+chrome.stdio[3].on('error', browserFailed);
+chrome.stdio[4].on('error', browserFailed);
+chrome.once('close', (code, signal) => browserFailed(Error('Chrome exited ('+(signal || code)+')')));
 chrome.stdio[4].on('data', data => {
   buffer += data;
   const parts = buffer.split('\0');
   buffer = parts.pop();
   for (const part of parts) {
     const msg = JSON.parse(part);
-    pending.get(msg.id)?.(msg);
+    const request = pending.get(msg.id);
+    if (!request) continue;
     pending.delete(msg.id);
+    if (msg.error) request.reject(Error(msg.error.message));
+    else request.resolve(msg.result);
   }
 });
 function send(method, params={}, target=sessionId) {
   return new Promise((resolve,reject)=>{
-    pending.set(++id, msg=>msg.error ? reject(Error(msg.error.message)) : resolve(msg.result));
+    if (browserError) return reject(browserError);
+    pending.set(++id, {resolve,reject});
     chrome.stdio[3].write(JSON.stringify({method,params,id,sessionId:target})+'\0');
   });
 }
@@ -64,6 +78,7 @@ async function ready() {
   for(let i=0;i<100;i++){
     await new Promise(r=>setTimeout(r,50));
     if(await run('!!window.game && !window.leaving').catch(()=>false)) return;
+    if (browserError) throw browserError;
   }
   throw Error('game did not load');
 }
@@ -157,6 +172,7 @@ try {
     await run('game.requestNewPuzzle("'+level+'")');
     assert.equal(await run('game.state.level'),level);
     assert.equal(await run('game.state.evaluation.grade'),level);
+    assert.deepEqual(await run(`Array.from(document.querySelectorAll('.diff-btn[aria-pressed="true"]'), b=>b.dataset.level)`),[level]);
     const holes=await run("game.state.puzzle.filter(v=>!v).length");
     assert.ok(holes <= ({simple:42,easy:48,medium:64,hard:64})[level]);
     assert.equal(await run('game.countSolutions(game.state.puzzle,2)'),1);
@@ -166,6 +182,25 @@ try {
   await run('window.leaving=true;history.go(-4)'); await ready();
   assert.equal(await run('game.state.userBoard.join("")'),board);
   console.log('history OK');
+  await send('Page.enable');
+  const {identifier}=await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    const read=Storage.prototype.getItem;
+    Storage.prototype.getItem=function(key){
+      if (key.includes('_time:')) {
+        window.clockReadFailed=true;
+        Storage.prototype.getItem=read;
+        throw new DOMException('Temporary clock read failure','UnknownError');
+      }
+      return read.call(this,key);
+    };
+  `});
+  await run('window.leaving=true');
+  await send('Page.reload'); await ready();
+  await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
+  assert.equal(await run('window.clockReadFailed'),true);
+  assert.equal(await run('game.state.userBoard.join("")'),board);
+  assert.equal(await run('JSON.parse(localStorage.getItem(game.prefix+game.state.puzzle.join(""))).userBoard.join("")'),board);
+  console.log('clock read failure preserves saved board OK');
   await run(`(async()=>{
     const key=game.prefix+game.state.puzzle.join('');
     const data=JSON.parse(localStorage.getItem(key));
@@ -258,6 +293,20 @@ try {
   })()`),true);
   assert.equal(await run('JSON.parse(localStorage.getItem(game.prefix+game.state.puzzle.join(""))).cleared'),true);
   console.log('audio unavailable, generation failure recovery and final score OK');
+  assert.equal(await run(`(async()=>{
+    const key=game.prefix+game.state.puzzle.join('');
+    const original=localStorage.getItem(key);
+    const other=JSON.stringify({...JSON.parse(original),updatedAt:1});
+    toggleAnswerBtn.click();
+    if (checkBtn.disabled) throw Error('answer check disabled');
+    localStorage.setItem(key,other);
+    try {
+      checkBtn.click();
+      await game.idle();
+      return saveWarning.hidden && localStorage.getItem(key)===other && toastText.textContent==='全問正解です！';
+    } finally { localStorage.setItem(key,original); }
+  })()`),true);
+  console.log('checking a completed puzzle does not trigger a write conflict OK');
   await run(`(()=>{
     for(let n=1;n<=33;n++){
       const id=String(n).padStart(81,'0');
@@ -345,6 +394,42 @@ try {
   await run('keepLocal.click()');
   console.log('failed restart preserves board and clock OK');
 
+  assert.equal(await run(`(async()=>{
+    const s=game.state, id=s.puzzle.join('');
+    const clock=game.STORAGE_KEY+'_time:'+id;
+    const remove=Storage.prototype.removeItem;
+    try {
+      Storage.prototype.removeItem=function(key) {
+        if(key===clock) throw new DOMException('Temporary clock failure','UnknownError');
+        return remove.call(this,key);
+      };
+      restartBtn.click();
+      await game.idle();
+      return saveWarning.hidden && s.hintsUsed===0 && s.userBoard.join('')===id &&
+        localStorage.getItem(clock)==='0' && JSON.parse(localStorage.getItem(game.prefix+id)).hintsUsed===0;
+    } finally { Storage.prototype.removeItem=remove; }
+  })()`),true);
+  console.log('restart survives a failed clock removal OK');
+
+  assert.equal(await run(`(async()=>{
+    const original=Storage.prototype.setItem;
+    const prompts=[];
+    try {
+      Storage.prototype.setItem=()=>{throw new DOMException("full","QuotaExceededError")};
+      window.confirm=message=>{prompts.push(message);return false};
+      const switching=game.requestNewPuzzle("easy");
+      game.applyHint();
+      await switching;
+      await game.idle();
+      return prompts.length===1 && prompts[0].includes("保存できていない") && !saveWarning.hidden;
+    } finally {
+      Storage.prototype.setItem=original;
+      window.confirm=()=>true;
+    }
+  })()`),true);
+  await run('keepLocal.click()');
+  console.log('switch waits for edits arriving during save OK');
+
   await run('game.requestNewPuzzle("easy")');
   assert.equal(await run(`(async()=>{
     const original=Storage.prototype.setItem;
@@ -392,6 +477,7 @@ try {
   const results=await Promise.all([first,second].map((sid,i)=>edit(sid,
     '(async()=>{'+(i?'game.applyHint()':'autoMemoToggleBtn.click()')+';await game.idle();return saveWarning.hidden})()')));
   assert.deepEqual(results.map(r=>r.result.value).sort(),[false,true]);
+  sessionId=results[0].result.value ? first : second;
   console.log('concurrent tabs retain one revision and report one conflict OK');
 
   assert.deepEqual(await run(`[
@@ -486,7 +572,7 @@ try {
     const id = '9'.padStart(81, '0');
     const puzzle = Array.from(id, Number);
     const key = game.prefix + id;
-    localStorage.setItem(key, JSON.stringify({ puzzle, userBoard: puzzle, level: 'unknown', updatedAt: 0 }));
+    localStorage.setItem(key, JSON.stringify({ puzzle, userBoard: puzzle, level: 'unknown', updatedAt: {toString:null}, elapsedSeconds:-9 }));
     savedGames.open = false;
     savedGames.open = true;
     await new Promise(r => setTimeout(r, 50));
@@ -496,6 +582,28 @@ try {
     return texts.includes('残り 80 マス · 00:00');
   })()`), true);
   console.log('empty board, redo shortcut, worker revoke and history label OK');
+  await run(`localStorage.setItem(game.prefix+game.state.puzzle.join(''),'{');window.leaving=true`);
+  await send('Page.reload'); await ready();
+  assert.equal(await run(`(async()=>{
+    const key=game.prefix+game.state.puzzle.join('');
+    if (saveWarning.hidden || !saveMessage.textContent.includes('復元できません') ||
+        !game.canEditBoard() || !restartBtn.disabled) return false;
+    game.applyHint();
+    await game.idle();
+    window.confirm=()=>false;
+    keepLocal.click();
+    await game.idle();
+    if (localStorage.getItem(key)!=='{') return false;
+    window.confirm=()=>{localStorage.setItem(key,'newer');return true};
+    keepLocal.click();
+    await game.idle();
+    if (localStorage.getItem(key)!=='newer' || saveWarning.hidden || !board.inert) return false;
+    window.confirm=()=>true;
+    keepLocal.click();
+    await game.idle();
+    return saveWarning.hidden && !restartBtn.disabled && JSON.parse(localStorage.getItem(key)).hintsUsed===1;
+  })()`),true);
+  console.log('damaged save requires explicit overwrite OK');
 } finally {
   clearTimeout(timeout);
   chrome.kill();

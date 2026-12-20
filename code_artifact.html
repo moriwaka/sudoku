@@ -2141,11 +2141,18 @@
       const prefix = STORAGE_KEY + ":";
       const latestKey = STORAGE_KEY + "_latest";
       let snapshot = null;
+      let unreadableRevision = null;
       let conflictingRevision = null;
       const clockKey = id => STORAGE_KEY + "_time:" + id;
+      const counter = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
       function readTime(id) {
-        const n = Number(localStorage.getItem(clockKey(id)));
-        return Number.isSafeInteger(n) && n > 0 ? n : 0;
+        return counter(Number(localStorage.getItem(clockKey(id))));
+      }
+
+      function restoredTime(id, savedSeconds) {
+        // The separate clock can be newer, but losing it must never discard a board.
+        const seconds = counter(savedSeconds);
+        try { return Math.max(seconds, readTime(id)); } catch { return seconds; }
       }
 
       function confirmDiscardUnsaved() {
@@ -2157,7 +2164,7 @@
         document.getElementById("saveMessage").textContent = message;
         saveWarning.hidden = false;
         loadOther.hidden = !conflict;
-        keepLocal.textContent = conflict ? "このタブの内容で上書き" : "保存を再試行";
+        keepLocal.textContent = conflict || unreadableRevision !== null ? "このタブの内容で上書き" : "保存を再試行";
         if (conflict) {
           renderBoard();
           keepLocal.focus();
@@ -2208,7 +2215,8 @@
 
       function queueWrite(action, edit = true) {
         if (edit) pendingEdits++;
-        pendingSave = withStorageLock(action)
+        // Even a failed lock request must settle after earlier writes in this tab.
+        pendingSave = pendingSave.then(() => withStorageLock(action))
           .catch(() => { if (!blocked) warnSave("進捗を保存できません。"); })
           .finally(() => { if (edit) pendingEdits--; });
         return pendingSave;
@@ -2236,6 +2244,11 @@
         }
         try {
           const current = localStorage.getItem(key);
+          if (unreadableRevision !== null && current === unreadableRevision) {
+            warnSave("保存済みの盤面を復元できません。上書きするまで、この問題の進捗は保存されません。");
+            return;
+          }
+          unreadableRevision = null;
           if (current !== snapshot) {
             conflictingRevision = current;
             warnSave("別のタブで盤面が変更されました。残す進捗を選んでください。", true);
@@ -2270,9 +2283,10 @@
           localStorage.setItem(key, json);
           snapshot = json;
           if (restart) {
-            localStorage.removeItem(clockKey(id));
             try { sessionStorage.removeItem("paused:" + id); } catch {}
             openPuzzle({ ...payload, solution: state.solution, evaluation: state.evaluation });
+            // The board is already committed. A failed removal must not undo it.
+            try { localStorage.removeItem(clockKey(id)); } catch { /* Overwrite below. */ }
           }
           localStorage.setItem(clockKey(id), String(payload.elapsedSeconds));
           localStorage.setItem(latestKey, id);
@@ -2289,6 +2303,10 @@
           // Only authorize overwriting the exact revision that triggered the warning.
           snapshot = conflictingRevision;
           blocked = false;
+        } else if (unreadableRevision !== null) {
+          if (!confirm("復元できなかった保存データを、このタブの内容で上書きしますか？")) return;
+          snapshot = unreadableRevision;
+          unreadableRevision = null;
         }
         lastTick = performance.now();
         saveProgress().then(renderBoard);
@@ -2305,15 +2323,21 @@
           a.every(n => Number.isInteger(n) && n >= 0 && n <= max);
       }
 
+      function validBoard(d, id) {
+        return valid(d?.puzzle, 9) && d.puzzle.join("") === id &&
+          valid(d.userBoard, 9) && d.puzzle.every((v,i) => !v || v === d.userBoard[i]);
+      }
+
       async function loadSavedProgress(id, knownEvaluation) {
         snapshot = null;
+        unreadableRevision = null;
         try {
           if (localStorage.getItem(STORAGE_KEY)) await withStorageLock(() => {
             const legacy = localStorage.getItem(STORAGE_KEY);
             try {
               const old = JSON.parse(legacy);
               const oldId = old.puzzle.join("");
-              if (/^[0-9]{81}$/.test(oldId) && !localStorage.getItem(prefix + oldId)) {
+              if (validBoard(old, oldId) && localStorage.getItem(prefix + oldId) === null) {
                 localStorage.setItem(prefix + oldId, legacy);
                 if (!localStorage.getItem(latestKey)) localStorage.setItem(latestKey, oldId);
               }
@@ -2321,14 +2345,17 @@
           });
           id ||= localStorage.getItem(latestKey);
           if (!id || !/^[0-9]{81}$/.test(id)) return null;
-          snapshot = localStorage.getItem(prefix + id);
-          if (!snapshot) return null;
-          const d = JSON.parse(snapshot);
-          if (!valid(d.puzzle, 9) || d.puzzle.join("") !== id ||
-              !valid(d.userBoard, 9) || d.puzzle.some((n,i) => n && n !== d.userBoard[i])) return null;
+          const raw = localStorage.getItem(prefix + id);
+          if (raw === null) return null;
+          // A shared or generated puzzle can still be played if its save is damaged.
+          if (knownEvaluation) unreadableRevision = raw;
+          const d = JSON.parse(raw);
+          if (!validBoard(d, id)) return null;
           const evaluation = knownEvaluation || await validateAsync(d.puzzle);
           if (!evaluation) return null;
-          const counter = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
+          // Only a successfully restored revision may be overwritten automatically.
+          unreadableRevision = null;
+          snapshot = raw;
           return {
             puzzle: d.puzzle, solution: evaluation.solution, evaluation,
             level: evaluation.grade,
@@ -2337,7 +2364,7 @@
             autoMemo: d.autoMemo === true,
             autoMemoExcluded: valid(d.autoMemoExcluded, ALL_CANDS) ? d.autoMemoExcluded : Array(81).fill(0),
             hintMask: d.puzzle.map((n,i) => !n && d.hintMask?.[i] === true && d.userBoard[i] === evaluation.solution[i]),
-            hintsUsed: counter(d.hintsUsed), elapsedSeconds: Math.max(counter(d.elapsedSeconds), readTime(id)),
+            hintsUsed: counter(d.hintsUsed), elapsedSeconds: restoredTime(id, d.elapsedSeconds),
             answerViewed: d.answerViewed === true
           };
         } catch {
@@ -3079,9 +3106,6 @@
           renderBoard();
           showToast(`間違いが ${wrongCount} マスあります（赤色で表示中）`);
         } else if (emptyCount === 0) {
-          checkCompletion();
-          saveProgress();
-          renderBoard();
           showToast("全問正解です！");
         } else {
           renderBoard();
@@ -3114,7 +3138,9 @@
 
       function syncDifficultyButtons() {
         diffButtons.forEach((b) => {
-          b.classList.toggle("active", b.getAttribute("data-level") === state.level);
+          const active = b.dataset.level === state.level;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-pressed", String(active));
         });
       }
 
@@ -3256,7 +3282,7 @@
         boardEl.inert = state.paused || busy || !hasBoard;
         savedGames.inert = busy;
         copyBtn.disabled = shareUrlBtn.disabled = generating || !hasBoard;
-        restartBtn.disabled = busy || !hasBoard;
+        restartBtn.disabled = busy || !hasBoard || unreadableRevision !== null;
         generateBtn.disabled = busy;
         diffButtons.forEach(btn => btn.disabled = busy);
         toggleAnswerBtn.disabled = busy || state.paused || !hasBoard;
@@ -3331,15 +3357,16 @@
             const raw = localStorage.getItem(key);
             const d = JSON.parse(raw);
             const id = key.slice(prefix.length);
-            if (!/^[0-9]{81}$/.test(id) || !valid(d?.puzzle, 9) || d.puzzle.join("") !== id ||
-                !valid(d.userBoard, 9) || d.puzzle.some((v,i) => v && v !== d.userBoard[i])) continue;
+            if (!/^[0-9]{81}$/.test(id) || !validBoard(d, id)) continue;
+            d.updatedAt = counter(d.updatedAt);
+            if (typeof d.level !== "string") d.level = null;
             // Loading can recover the board without damaged notes. Don't auto-delete it.
             d.damagedNotes = [d.memos, d.autoMemoExcluded].some(a => a != null && !valid(a, ALL_CANDS));
             d.cleared = !d.userBoard.includes(0) && !!initSolverState(d.userBoard);
-            games.push({ ...d, id, raw, time: Math.max(readTime(id), Number(d.elapsedSeconds) || 0) });
+            games.push({ ...d, id, raw, time: restoredTime(id, d.elapsedSeconds) });
           } catch { /* Skip damaged entries. */ }
         }
-        return games.sort((a,b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        return games.sort((a,b) => b.updatedAt - a.updatedAt);
       }
 
       const trimGames = document.getElementById("trimGames");
@@ -3452,7 +3479,8 @@
         if (generating || blocked || switchingPuzzle) return;
         switchingPuzzle = true;
         try {
-          await pendingSave;
+          // An edit may arrive while an earlier lock request is still pending.
+          do { await pendingSave; } while (pendingEdits);
           if (generating || blocked || !confirmDiscardUnsaved()) return;
           if (saveWarning.hidden && !state.cleared && state.puzzle.length && (state.history.length ||
               state.userBoard.some((n,i) => n !== state.puzzle[i]) ||
@@ -3575,7 +3603,7 @@
 
       window.addEventListener("hashchange", async () => {
         if (activeEntryKey && window.navigation.currentEntry.key === activeEntryKey) return;
-        await pendingSave;
+        do { await pendingSave; } while (pendingEdits);
         if (!confirmDiscardUnsaved()) {
           // Traverse back to the original entry without discarding forward history.
           if (activeEntryKey) {
