@@ -95,6 +95,13 @@ try {
     console.log('IndexedDB connection retry OK');
   }
   assert.equal(await run('document.documentElement.scrollWidth <= 320'),true);
+  await run('Promise.all(document.querySelector(".app").getAnimations().map(a=>a.finished)).then(()=>true)');
+  assert.equal(await run(`(() => {
+    const rect=numpad.getBoundingClientRect();
+    const buttons=[...document.querySelectorAll('.diff-btn')];
+    return rect.bottom<=innerHeight && numpad.firstElementChild.offsetWidth>=30 &&
+      buttons.every(btn=>btn.offsetHeight<40);
+  })()`),true);
   assert.equal(await run('Array.from(document.querySelectorAll(".cell")).filter(c=>c.tabIndex===0).length'),1);
   assert.equal(await run(`(async()=>{
     const original=AudioContext.prototype.resume;
@@ -140,9 +147,36 @@ try {
     return s.selectedIdx===start;
   })()`),true);
   console.log('keyboard repeat and composition OK');
+  assert.equal(await run(`(()=>{
+    const s=game.state, i=s.selectedIdx;
+    const fixed=s.puzzle.findIndex((v,k)=>v && Math.floor(k/9)===Math.floor(i/9));
+    game.inputNumber(s.puzzle[fixed]);
+    const cell=board.children[i], given=board.children[fixed];
+    if(!cell.ariaLabel.includes('重複') || given.classList.contains('conflict')) return false;
+    checkBtn.click();
+    if (!toastText.textContent.includes('間違いが 1 マス') ||
+        board.querySelectorAll('.conflict').length!==1 || !cell.ariaLabel.includes('誤り') ||
+        given.ariaLabel.includes('誤り')) return false;
+    game.undoLastMove();
+    const other=s.puzzle.findIndex((v,k)=>!v && k!==i && Math.floor(k/9)===Math.floor(i/9));
+    game.inputNumber(s.solution[i]);
+    s.selectedIdx=other;
+    game.inputNumber(s.solution[i]);
+    if(!cell.ariaLabel.includes('重複')) return false;
+    checkBtn.click();
+    const ok=board.querySelectorAll('.conflict').length===1 &&
+      board.children[other].ariaLabel.includes('誤り') && !cell.ariaLabel.includes('誤り');
+    game.undoLastMove(); game.undoLastMove();
+    s.selectedIdx=i; game.renderBoard();
+    return ok;
+  })()`),true);
+  console.log('duplicate warnings and answer-check labels OK');
   const board=await run(`(()=>{
     const {state,applyHint,undoLastMove}=game;
-    applyHint(); undoLastMove();
+    applyHint();
+    if(numpad.getBoundingClientRect().bottom>innerHeight || board.getBoundingClientRect().top<0 ||
+       hintExplainBox.getBoundingClientRect().bottom>innerHeight) throw Error('hint layout');
+    undoLastMove();
     if(state.hintExplanation || state.hintsUsed!==1) throw Error("undo");
     autoMemoToggleBtn.click(); memoToggleBtn.click();
     const i=state.selectedIdx;
@@ -211,13 +245,15 @@ try {
     data.solution=Array(81).fill(0);
     data.cleared=true;
     data.memos=Array(81).fill(-1);
+    delete data.clockEpoch;
+    localStorage.setItem(game.STORAGE_KEY+'_time:'+data.puzzle.join(''),'140');
     localStorage.setItem(game.STORAGE_KEY,JSON.stringify(data));
     localStorage.removeItem(key);
     window.leaving=true;
   })()`);
   await send('Page.reload'); await ready();
   assert.equal(await run('game.state.userBoard.join("")'),board);
-  assert.equal(await run('game.state.elapsedSeconds>=123 && !game.state.cleared && game.state.solution.every(Boolean) && !game.state.memos.some(Boolean)'),true);
+  assert.equal(await run('game.state.elapsedSeconds>=140 && !game.state.cleared && game.state.solution.every(Boolean) && !game.state.memos.some(Boolean)'),true);
   console.log('stale write, legacy migration and validation OK');
   await run('pauseBtn.click(); window.leaving=true');
   await send('Page.reload'); await ready();
@@ -231,6 +267,12 @@ try {
   await run('window.confirm=()=>true;restartBtn.click()');
   assert.equal(await run('game.state.elapsedSeconds===0 && game.state.hintsUsed===0 && game.state.userBoard.join("")===game.state.puzzle.join("")'),true);
   console.log('pause, history menu and restart OK');
+  await new Promise(r=>setTimeout(r,3200));
+  const elapsed=await run('window.leaving=true;game.state.elapsedSeconds');
+  assert.ok(elapsed>=3 && elapsed<5);
+  await send('Page.reload'); await ready();
+  assert.ok(await run('game.state.elapsedSeconds')>=elapsed);
+  console.log('reload before periodic clock save OK');
 
   const first=sessionId;
   const url=await run('location.href');
@@ -242,7 +284,7 @@ try {
   assert.equal(await run('saveWarning.hidden && game.state.elapsedSeconds>=5'),true);
   sessionId=first;
   assert.equal(await run('saveWarning.hidden'),true);
-  const otherTime=await run('Number(localStorage.getItem(game.STORAGE_KEY+"_time:"+game.state.puzzle.join("")))');
+  const otherTime=await run('JSON.parse(localStorage.getItem(game.STORAGE_KEY+"_time:"+game.state.puzzle.join(""))).seconds');
   assert.ok(otherTime>=5);
   await run('game.applyHint()');
   assert.ok(await run('game.state.elapsedSeconds')>=otherTime);
@@ -381,14 +423,15 @@ try {
   assert.equal(await run(`(async()=>{
     const id=game.state.puzzle.join('');
     const key=game.STORAGE_KEY+'_time:'+id;
-    localStorage.setItem(key,'123');
+    const time=JSON.stringify({epoch:game.state.clockEpoch,seconds:123});
+    localStorage.setItem(key,time);
     const board=game.state.userBoard.join('');
     const original=Storage.prototype.setItem;
     try {
       Storage.prototype.setItem=()=>{throw new DOMException("full","QuotaExceededError")};
       restartBtn.click();
       await game.idle();
-      return localStorage.getItem(key)==='123' && board===game.state.userBoard.join('') && !saveWarning.hidden;
+      return localStorage.getItem(key)===time && board===game.state.userBoard.join('') && !saveWarning.hidden;
     } finally { Storage.prototype.setItem=original; }
   })()`),true);
   await run('keepLocal.click()');
@@ -397,19 +440,26 @@ try {
   assert.equal(await run(`(async()=>{
     const s=game.state, id=s.puzzle.join('');
     const clock=game.STORAGE_KEY+'_time:'+id;
-    const remove=Storage.prototype.removeItem;
+    const set=Storage.prototype.setItem;
+    const old=localStorage.getItem(clock);
     try {
-      Storage.prototype.removeItem=function(key) {
+      Storage.prototype.setItem=function(key,value) {
         if(key===clock) throw new DOMException('Temporary clock failure','UnknownError');
-        return remove.call(this,key);
+        return set.call(this,key,value);
       };
       restartBtn.click();
       await game.idle();
-      return saveWarning.hidden && s.hintsUsed===0 && s.userBoard.join('')===id &&
-        localStorage.getItem(clock)==='0' && JSON.parse(localStorage.getItem(game.prefix+id)).hintsUsed===0;
-    } finally { Storage.prototype.removeItem=remove; }
+      if(saveWarning.hidden || s.hintsUsed || s.userBoard.join('')!==id || s.elapsedSeconds!==0 ||
+         JSON.parse(old).seconds<123 || localStorage.getItem(clock)!==old) return false;
+    } finally { Storage.prototype.setItem=set; }
+    keepLocal.click();
+    await game.idle();
+    const saved=JSON.parse(localStorage.getItem(game.prefix+id));
+    const time=JSON.parse(localStorage.getItem(clock));
+    return saveWarning.hidden && saved.elapsedSeconds===0 && s.elapsedSeconds===0 &&
+      time.epoch===saved.clockEpoch && time.seconds===0;
   })()`),true);
-  console.log('restart survives a failed clock removal OK');
+  console.log('retry after failed clock reset ignores previous game time OK');
 
   assert.equal(await run(`(async()=>{
     const original=Storage.prototype.setItem;

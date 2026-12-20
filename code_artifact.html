@@ -304,12 +304,6 @@
       gap: 6px;
     }
 
-    @media (max-width: 400px) {
-      .actions {
-        grid-template-columns: 1fr 1fr;
-      }
-    }
-
     .btn {
       appearance: none;
       border: 1px solid var(--line);
@@ -1004,6 +998,33 @@
 
     footer p {
       margin: 0 0 4px;
+    }
+
+    @media (max-width: 480px) {
+      body { padding: 0; }
+      .app {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        border: none;
+        border-radius: 0;
+        padding: 8px;
+      }
+      header, .controls, .board-wrap { margin-bottom: 6px; }
+      h1 { font-size: 1.3rem; }
+      .controls, .play-controls { gap: 6px; }
+      .difficulty-group { padding: 2px; gap: 2px; }
+      .diff-btn { padding: 6px 2px; }
+      .actions { grid-template-columns: 1fr 1fr; gap: 4px; }
+      .actions .btn { grid-column: auto; min-height: 34px; padding: 5px 2px; font-size: .8rem; }
+      .toast-row { margin-bottom: 4px; }
+      .play-controls { width: 100%; margin-bottom: 8px; }
+      .tool-row { gap: 4px; }
+      .tool-btn { padding: 6px 1px; min-height: 36px; }
+      .numpad { gap: 2px; }
+      .num-btn { min-height: 48px; border-radius: 8px; }
+      /* Keep the keypad in place when the explanation opens. */
+      .hint-explain-box { order: 1; width: 100%; }
+      footer { order: 2; }
     }
 
     /* キーボード操作時のフォーカス表示 */
@@ -1744,6 +1765,7 @@
         hintsUsed: 0,
         answerViewed: false,
         elapsedSeconds: 0,
+        clockEpoch: 0,
         paused: false,
         cleared: false,
         evaluation: null,
@@ -2058,14 +2080,26 @@
         }, 250);
       }
 
+      // A page can disappear before it acquires the shared storage lock.
+      // Keep one synchronous checkpoint in this tab, tied to the exact saved board.
+      const resumeKey = STORAGE_KEY + "_resume";
+      function checkpointClock() {
+        if (snapshot && !blocked && !generating) {
+          try {
+            sessionStorage.setItem(resumeKey, JSON.stringify({ snapshot, seconds: state.elapsedSeconds }));
+          } catch { /* The shared clock still works without session storage. */ }
+        }
+        saveProgress(false);
+      }
+
       document.addEventListener("visibilitychange", () => {
         updateClock();
         background = document.hidden;
-        if (background) saveProgress(false);
+        if (background) checkpointClock();
       });
       window.addEventListener("pagehide", () => {
         updateClock();
-        saveProgress(false);
+        checkpointClock();
       });
 
       function setPaused(nextPaused) {
@@ -2145,14 +2179,24 @@
       let conflictingRevision = null;
       const clockKey = id => STORAGE_KEY + "_time:" + id;
       const counter = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
-      function readTime(id) {
-        return counter(Number(localStorage.getItem(clockKey(id))));
+      function readTime(id, epoch) {
+        const raw = localStorage.getItem(clockKey(id));
+        // Boards predating the first restart use the original numeric clock.
+        if (!epoch) return counter(Number(raw));
+        try {
+          const clock = JSON.parse(raw);
+          return clock?.epoch === epoch ? counter(clock.seconds) : 0;
+        } catch { return 0; }
       }
 
-      function restoredTime(id, savedSeconds) {
+      function writeTime(id, epoch, seconds) {
+        localStorage.setItem(clockKey(id), epoch ? JSON.stringify({ epoch, seconds }) : String(seconds));
+      }
+
+      function restoredTime(id, data) {
         // The separate clock can be newer, but losing it must never discard a board.
-        const seconds = counter(savedSeconds);
-        try { return Math.max(seconds, readTime(id)); } catch { return seconds; }
+        const seconds = counter(data.elapsedSeconds);
+        try { return Math.max(seconds, readTime(id, counter(data.clockEpoch))); } catch { return seconds; }
       }
 
       function confirmDiscardUnsaved() {
@@ -2236,8 +2280,8 @@
         // Timer updates never rewrite the board or change its revision.
         if (!activate) {
           try {
-            if (localStorage.getItem(key) === snapshot && state.elapsedSeconds > readTime(id)) {
-              localStorage.setItem(clockKey(id), String(state.elapsedSeconds));
+            if (localStorage.getItem(key) === snapshot && state.elapsedSeconds > readTime(id, state.clockEpoch)) {
+              writeTime(id, state.clockEpoch, state.elapsedSeconds);
             }
           } catch { warnSave("経過時間を保存できません。"); }
           return;
@@ -2255,7 +2299,7 @@
             return;
           }
           // Another tab may have advanced the clock without editing the board.
-          const savedTime = restart ? 0 : readTime(id);
+          const savedTime = restart ? 0 : readTime(id, state.clockEpoch);
           if (savedTime > state.elapsedSeconds) {
             state.elapsedSeconds = savedTime;
             renderBoard();
@@ -2272,9 +2316,12 @@
             hintMask: state.hintMask,
             hintsUsed: state.hintsUsed,
             elapsedSeconds: state.elapsedSeconds,
+            clockEpoch: state.clockEpoch,
             cleared: state.cleared
           };
           if (restart) Object.assign(payload, {
+            // Invalidate the old clock in the same write that resets the board.
+            clockEpoch: Math.max(Date.now(), state.clockEpoch + 1),
             userBoard: state.puzzle.slice(), memos: Array(81).fill(0),
             autoMemoExcluded: Array(81).fill(0), hintMask: Array(81).fill(false),
             elapsedSeconds: 0, hintsUsed: 0, answerViewed: false, cleared: false
@@ -2285,10 +2332,8 @@
           if (restart) {
             try { sessionStorage.removeItem("paused:" + id); } catch {}
             openPuzzle({ ...payload, solution: state.solution, evaluation: state.evaluation });
-            // The board is already committed. A failed removal must not undo it.
-            try { localStorage.removeItem(clockKey(id)); } catch { /* Overwrite below. */ }
           }
-          localStorage.setItem(clockKey(id), String(payload.elapsedSeconds));
+          writeTime(id, payload.clockEpoch, payload.elapsedSeconds);
           localStorage.setItem(latestKey, id);
           saveWarning.hidden = true;
         } catch (err) {
@@ -2356,6 +2401,11 @@
           // Only a successfully restored revision may be overwritten automatically.
           unreadableRevision = null;
           snapshot = raw;
+          let elapsedSeconds = restoredTime(id, d);
+          try {
+            const checkpoint = JSON.parse(sessionStorage.getItem(resumeKey));
+            if (checkpoint?.snapshot === raw) elapsedSeconds = Math.max(elapsedSeconds, counter(checkpoint.seconds));
+          } catch { /* A missing or damaged checkpoint is optional. */ }
           return {
             puzzle: d.puzzle, solution: evaluation.solution, evaluation,
             level: evaluation.grade,
@@ -2364,7 +2414,7 @@
             autoMemo: d.autoMemo === true,
             autoMemoExcluded: valid(d.autoMemoExcluded, ALL_CANDS) ? d.autoMemoExcluded : Array(81).fill(0),
             hintMask: d.puzzle.map((n,i) => !n && d.hintMask?.[i] === true && d.userBoard[i] === evaluation.solution[i]),
-            hintsUsed: counter(d.hintsUsed), elapsedSeconds: restoredTime(id, d.elapsedSeconds),
+            hintsUsed: counter(d.hintsUsed), elapsedSeconds, clockEpoch: counter(d.clockEpoch),
             answerViewed: d.answerViewed === true
           };
         } catch {
@@ -2377,17 +2427,10 @@
         if (state.puzzle.length !== 81 || state.userBoard.length !== 81) return conflicts;
         for (let i = 0; i < 81; i++) {
           const val = state.userBoard[i];
-          if (val === 0) continue;
-          const peers = PEERS[i];
-          for (let k = 0; k < peers.length; k++) {
-            if (state.userBoard[peers[k]] === val) {
-              conflicts.add(i);
-              conflicts.add(peers[k]);
-            }
-          }
-          if (state.checkErrors && state.puzzle[i] === 0 && val !== state.solution[i]) {
-            conflicts.add(i);
-          }
+          if (!val || state.puzzle[i]) continue;
+          const conflict = state.checkErrors ? val !== state.solution[i] :
+            PEERS[i].some(peer => state.userBoard[peer] === val);
+          if (conflict) conflicts.add(i);
         }
         return conflicts;
       }
@@ -3010,6 +3053,14 @@
         hintExplainBoxEl.classList.add("visible");
       }
 
+      function revealHint() {
+        if (!window.matchMedia("(max-width: 480px)").matches) return;
+        // Show the explanation without scrolling the keypad off a short screen.
+        const overflow = hintExplainBoxEl.getBoundingClientRect().bottom - innerHeight;
+        const top = boardEl.getBoundingClientRect().top;
+        if (overflow > 0 && top > 0) window.scrollBy(0, Math.min(overflow + 8, top));
+      }
+
       function applyHint() {
         if (!canEditBoard()) return;
 
@@ -3042,6 +3093,7 @@
           };
           renderBoard();
           showToast(`${formatCellPos(wrongIdx)} に誤りがあります`);
+          revealHint();
           return;
         }
 
@@ -3087,6 +3139,7 @@
         saveProgress();
         renderBoard();
         showToast(`ヒント：${pos} に ${correctDigit} を入れました（${hint.technique}）`);
+        revealHint();
       }
 
       function runAnswerCheck() {
@@ -3186,7 +3239,7 @@
           const kind = given ? "固定" : state.showAnswer ? "答え" : state.hintMask[i] ? "ヒント" : "入力済み";
           const label = value ? value + "、" + kind : mask ? "候補 " + maskToDigits(mask).join("、") : "空き";
           cell.setAttribute("aria-label", state.paused ? "一時停止中" :
-            formatCellPos(i) + "、" + label + (conflicts.has(i) ? "、誤り" : ""));
+            formatCellPos(i) + "、" + label + (conflicts.has(i) ? (state.checkErrors ? "、誤り" : "、重複") : ""));
           const content = [value, mask, mask ? selectedVal : 0].join("/");
           const changed = cell.dataset.content !== content;
           if (changed) {
@@ -3329,6 +3382,7 @@
           hintMask: result.hintMask || Array(81).fill(false),
           autoMemo: result.autoMemo ?? state.autoMemo, memoMode: false,
           hintsUsed: result.hintsUsed || 0, elapsedSeconds: result.elapsedSeconds || 0,
+          clockEpoch: result.clockEpoch || 0,
           answerViewed: !!result.answerViewed, history: [], hintExplanation: null,
           checkErrors: false, paused: false, showAnswer: false, cleared: false
         });
@@ -3363,7 +3417,7 @@
             // Loading can recover the board without damaged notes. Don't auto-delete it.
             d.damagedNotes = [d.memos, d.autoMemoExcluded].some(a => a != null && !valid(a, ALL_CANDS));
             d.cleared = !d.userBoard.includes(0) && !!initSolverState(d.userBoard);
-            games.push({ ...d, id, raw, time: restoredTime(id, d.elapsedSeconds) });
+            games.push({ ...d, id, raw, time: restoredTime(id, d) });
           } catch { /* Skip damaged entries. */ }
         }
         return games.sort((a,b) => b.updatedAt - a.updatedAt);
