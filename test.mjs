@@ -724,6 +724,21 @@ try {
     keepLocal.click();
     await game.idle();
     if (localStorage.getItem(key)!=='{') return false;
+    const setItem=Storage.prototype.setItem;
+    const clock=game.STORAGE_KEY+'_time:'+game.state.puzzle.join('');
+    localStorage.setItem(clock,'77');
+    try {
+      Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')};
+      window.confirm=()=>true;
+      keepLocal.click();
+      await game.idle();
+      if (localStorage.getItem(key)!=='{' || saveWarning.hidden ||
+          keepLocal.textContent!=='このタブの内容で上書き') return false;
+      game.state.elapsedSeconds=999;
+      await game.saveProgress(false);
+    } finally { Storage.prototype.setItem=setItem; }
+    await game.saveProgress(false);
+    if (localStorage.getItem(clock)!=='77') return false;
     window.confirm=()=>{localStorage.setItem(key,'newer');return true};
     keepLocal.click();
     await game.idle();
@@ -731,9 +746,57 @@ try {
     window.confirm=()=>true;
     keepLocal.click();
     await game.idle();
-    return saveWarning.hidden && !restartBtn.disabled && JSON.parse(localStorage.getItem(key)).hintsUsed===1;
+    if (!saveWarning.hidden || restartBtn.disabled || JSON.parse(localStorage.getItem(key)).hintsUsed!==1) return false;
+    const other=JSON.stringify({...JSON.parse(localStorage.getItem(key)),answerViewed:true});
+    localStorage.setItem(key,other);
+    game.state.autoMemo=!game.state.autoMemo;
+    await game.saveProgress();
+    if (saveWarning.hidden || !board.inert) return false;
+    try {
+      Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')};
+      keepLocal.click();
+      await game.idle();
+      if (saveWarning.hidden || !board.inert || loadOther.hidden ||
+          keepLocal.textContent!=='このタブの内容で上書き' || localStorage.getItem(key)!==other) return false;
+    } finally { Storage.prototype.setItem=setItem; }
+    const otherClock=localStorage.getItem(clock);
+    game.state.elapsedSeconds=1234;
+    await game.saveProgress(false);
+    if (localStorage.getItem(clock)!==otherClock) return false;
+    keepLocal.click();
+    await game.idle();
+    return saveWarning.hidden && !board.inert && localStorage.getItem(key)!==other;
   })()`),true);
-  console.log('damaged save requires explicit overwrite OK');
+  console.log('damaged save and failed overwrite keep authorization OK');
+  if (process.env.TEST_NO_WEB_LOCKS) {
+    const savedBoard=await run('localStorage.setItem(game.STORAGE_KEY,"{");game.state.userBoard.join("")');
+    const {identifier:idbFailId}=await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+      const open=indexedDB.open;
+      indexedDB.open=function(...args){
+        indexedDB.open=open;
+        window.migrationLockFailed=true;
+        throw new DOMException('Temporary lock failure','UnknownError');
+      };
+    `});
+    await run('window.leaving=true');
+    await send('Page.reload'); await ready();
+    await send('Page.removeScriptToEvaluateOnNewDocument',{identifier:idbFailId});
+    assert.equal(await run('window.migrationLockFailed && game.state.userBoard.join("")'),savedBoard);
+    assert.equal(await run(`(async()=>{
+      const tx=IDBDatabase.prototype.transaction;
+      IDBDatabase.prototype.transaction=function(...args){
+        IDBDatabase.prototype.transaction=tx;
+        throw new DOMException('Closing','InvalidStateError');
+      };
+      await game.saveProgress();
+      if (saveWarning.hidden) return false;
+      keepLocal.click();
+      await game.idle();
+      return saveWarning.hidden;
+    })()`),true);
+    await run('localStorage.removeItem(game.STORAGE_KEY)');
+    console.log('IndexedDB migration and closed transaction recovery OK');
+  }
 } finally {
   clearTimeout(timeout);
   chrome.kill();

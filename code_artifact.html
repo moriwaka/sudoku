@@ -2321,14 +2321,24 @@
             resolve(db);
           };
           request.onerror = () => reject(request.error);
+          request.onblocked = () => reject(new DOMException("Lock database blocked", "AbortError"));
         }).catch(err => {
           lockDatabase = null;
           throw err;
         });
-        const db = await lockDatabase;
+        const pendingDb = lockDatabase;
+        const db = await pendingDb;
         return new Promise((resolve, reject) => {
-          const tx = db.transaction("mutex", "readwrite");
+          let tx;
+          try {
+            tx = db.transaction("mutex", "readwrite");
+          } catch (err) {
+            if (lockDatabase === pendingDb) lockDatabase = null;
+            reject(err);
+            return;
+          }
           tx.onabort = () => reject(tx.error);
+          tx.onerror = () => reject(tx.error);
           tx.objectStore("mutex").get(0).onsuccess = () => {
             try { resolve(action()); } catch (err) { reject(err); }
           };
@@ -2352,15 +2362,16 @@
         return pendingSave;
       }
 
-      function saveProgress(activate = true) {
+      function saveProgress(activate = true, authorizedRevision) {
         const puzzle = state.puzzle;
         return queueWrite(() => {
-          if (state.puzzle === puzzle) writeProgress(activate);
+          if (state.puzzle === puzzle) writeProgress(activate, false, authorizedRevision);
         }, activate);
       }
 
-      function writeProgress(activate, restart = false) {
-        if (!state.puzzle.length || blocked) return;
+      function writeProgress(activate, restart = false, authorizedRevision) {
+        const hasOverride = authorizedRevision !== undefined;
+        if (!state.puzzle.length || (blocked && !hasOverride)) return;
         const id = state.puzzle.join("");
         const key = prefix + id;
         // Timer updates never rewrite the board or change its revision.
@@ -2374,12 +2385,12 @@
         }
         try {
           const current = localStorage.getItem(key);
-          if (unreadableRevision !== null && current === unreadableRevision) {
+          if (!hasOverride && unreadableRevision !== null && current === unreadableRevision) {
             warnSave("保存済みの盤面を復元できません。上書きするまで、この問題の進捗は保存されません。");
             return;
           }
-          unreadableRevision = null;
-          if (current !== snapshot) {
+          const expected = hasOverride ? authorizedRevision : snapshot;
+          if (current !== expected) {
             conflictingRevision = current;
             warnSave("別のタブで盤面が変更されました。残す進捗を選んでください。", true);
             return;
@@ -2415,6 +2426,8 @@
           const json = JSON.stringify(payload);
           localStorage.setItem(key, json);
           snapshot = json;
+          blocked = false;
+          unreadableRevision = null;
           if (restart) {
             try { sessionStorage.removeItem("paused:" + id); } catch {}
             openPuzzle({ ...payload, solution: state.solution, evaluation: state.evaluation });
@@ -2424,23 +2437,22 @@
           saveWarning.hidden = true;
         } catch (err) {
           warnSave(err.name === "QuotaExceededError" ? "保存容量が不足しています。変更は未保存です。" :
-            "進捗を保存できません。ページを閉じると変更が失われる場合があります。");
+            "進捗を保存できません。ページを閉じると変更が失われる場合があります。", blocked);
         }
       }
 
       keepLocal.onclick = () => {
+        let expected;
         if (blocked) {
           if (!confirm("別のタブの進捗を、このタブの内容で上書きしますか？")) return;
           // Only authorize overwriting the exact revision that triggered the warning.
-          snapshot = conflictingRevision;
-          blocked = false;
+          expected = conflictingRevision;
         } else if (unreadableRevision !== null) {
           if (!confirm("復元できなかった保存データを、このタブの内容で上書きしますか？")) return;
-          snapshot = unreadableRevision;
-          unreadableRevision = null;
+          expected = unreadableRevision;
         }
         lastTick = performance.now();
-        saveProgress().then(renderBoard);
+        saveProgress(true, expected).then(renderBoard);
       };
       loadOther.onclick = () => {
         if (confirm("このタブの未保存の変更を破棄して、保存済みの内容を開きますか？")) {
@@ -2463,17 +2475,19 @@
         snapshot = null;
         unreadableRevision = null;
         try {
-          if (localStorage.getItem(STORAGE_KEY)) await withStorageLock(() => {
-            const legacy = localStorage.getItem(STORAGE_KEY);
-            try {
-              const old = JSON.parse(legacy);
-              const oldId = old.puzzle.join("");
-              if (validBoard(old, oldId) && localStorage.getItem(prefix + oldId) === null) {
-                localStorage.setItem(prefix + oldId, legacy);
-                if (!localStorage.getItem(latestKey)) localStorage.setItem(latestKey, oldId);
-              }
-            } catch { /* Ignore malformed legacy data. */ }
-          });
+          if (localStorage.getItem(STORAGE_KEY)) try {
+            await withStorageLock(() => {
+              const legacy = localStorage.getItem(STORAGE_KEY);
+              try {
+                const old = JSON.parse(legacy);
+                const oldId = old.puzzle.join("");
+                if (validBoard(old, oldId) && localStorage.getItem(prefix + oldId) === null) {
+                  localStorage.setItem(prefix + oldId, legacy);
+                  if (!localStorage.getItem(latestKey)) localStorage.setItem(latestKey, oldId);
+                }
+              } catch { /* Ignore malformed legacy data. */ }
+            });
+          } catch { /* Migration lock failure must not hide readable saved boards. */ }
           id ||= localStorage.getItem(latestKey);
           if (!id || !/^[0-9]{81}$/.test(id)) return null;
           const raw = localStorage.getItem(prefix + id);
