@@ -103,6 +103,57 @@ try {
       buttons.every(btn=>btn.offsetHeight<40);
   })()`),true);
   assert.equal(await run('Array.from(document.querySelectorAll(".cell")).filter(c=>c.tabIndex===0).length'),1);
+  for (const [width,height] of [[320,700],[390,844],[1366,768],[1280,720]]) {
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<820});
+    const positions=await run(`(()=>{
+      const measure=()=>[board,numpad,...numpad.children].map(el=>{
+        const r=el.getBoundingClientRect();
+        if (r.top<0 || r.bottom>innerHeight || r.left<0 || r.right>innerWidth) throw Error('clipped '+el.outerHTML.slice(0,100));
+        return [r.left,r.top,r.width,r.height];
+      });
+      const normal=measure();
+      memoToggleBtn.click();
+      const memo=measure();
+      if (!modeHelp.offsetHeight) throw Error('missing memo instructions');
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'m'}));
+      return [normal,memo,measure()];
+    })()`);
+    assert.deepEqual(positions[1],positions[0],width+'px memo on');
+    assert.deepEqual(positions[2],positions[0],width+'px memo off');
+  }
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true});
+  console.log('stable keypad and visible board on mobile and laptop OK');
+  assert.equal(await run(`(()=>{
+    const s=game.state, i=s.selectedIdx, n=s.solution[i], btn=numpad.children[n-1];
+    const left=9-s.userBoard.filter(v=>v===n).length;
+    if(btn.querySelector('.num-left').textContent!=='残'+left ||
+        btn.ariaLabel!==n+'、残り'+left+'個、数字を入力') return false;
+    memoToggleBtn.click();
+    if(!btn.ariaLabel.includes('メモを追加')) return false;
+    btn.click();
+    if(!btn.ariaLabel.includes('メモを削除')) return false;
+    game.undoLastMove();
+    autoMemoToggleBtn.click();
+    if(!btn.ariaLabel.includes('候補から除外')) return false;
+    btn.click();
+    if(!btn.ariaLabel.includes('候補を復元')) return false;
+    game.undoLastMove();
+    autoMemoToggleBtn.click(); memoToggleBtn.click();
+    return !s.history.length && !s.memoMode && !s.autoMemo;
+  })()`),true);
+  console.log('digit counts and accessible memo actions OK');
+  assert.equal(await run(`(()=>{
+    const s=game.state, idx=s.selectedIdx;
+    toggleAnswerBtn.click();
+    if (!answerDialog.open || !answerDialog.contains(document.activeElement) ||
+        document.activeElement===revealAnswerBtn || !answerNotice.textContent.includes("答え表示あり")) return false;
+    for (const key of ['1','m','a','ArrowRight']) document.dispatchEvent(new KeyboardEvent('keydown',{key}));
+    answerDialog.querySelector('[autofocus]').click();
+    return !answerDialog.open && !s.showAnswer && !s.answerViewed && !s.history.length &&
+      !s.memoMode && !s.autoMemo && s.selectedIdx===idx && !board.querySelector('.answer-revealed') &&
+      !JSON.parse(localStorage.getItem(game.prefix+s.puzzle.join(''))).answerViewed;
+  })()`),true);
+  console.log('answer confirmation protects shortcuts and cancel leaves score unchanged OK');
   assert.equal(await run(`(async()=>{
     const original=AudioContext.prototype.resume;
     let attempts=0, unhandled=false;
@@ -191,6 +242,9 @@ try {
     if(!state.checkErrors || state.history.length!==60) throw Error("invalid memo");
     memoToggleBtn.click(); applyHint();
     toggleAnswerBtn.click();
+    if(!answerDialog.open || state.answerViewed) throw Error('missing confirmation');
+    revealAnswerBtn.click();
+    if(answerDialog.open || !state.showAnswer || !state.answerViewed) throw Error('answer not revealed');
     for(const key of ['a','m']) document.dispatchEvent(new KeyboardEvent('keydown',{key}));
     if(!state.autoMemo || state.memoMode) throw Error('shortcuts');
     toggleAnswerBtn.click();
@@ -200,6 +254,12 @@ try {
   await send('Page.reload'); await ready();
   assert.equal(await run('game.state.userBoard.join("")'),board);
   assert.equal(await run('game.state.autoMemo && game.state.answerViewed && game.state.hintsUsed===2'),true);
+  assert.equal(await run(`(()=>{
+    toggleAnswerBtn.click();
+    if(answerDialog.open || !game.state.showAnswer) return false;
+    toggleAnswerBtn.click();
+    return !game.state.showAnswer;
+  })()`),true);
   console.log('reload, undo, memo, keyboard, narrow layout OK');
   await run('window.confirm=()=>true;window.Worker=class extends Worker {postMessage(x){window.workerUsed=true;super.postMessage(x)}}');
   for(const level of ['easy','medium','hard','simple']){
@@ -255,10 +315,25 @@ try {
   assert.equal(await run('game.state.userBoard.join("")'),board);
   assert.equal(await run('game.state.elapsedSeconds>=140 && !game.state.cleared && game.state.solution.every(Boolean) && !game.state.memos.some(Boolean)'),true);
   console.log('stale write, legacy migration and validation OK');
-  await run('pauseBtn.click(); window.leaving=true');
+  const selected=await run(`(()=>{
+    const idx=game.state.userBoard.lastIndexOf(0);
+    board.children[idx].click();
+    memoToggleBtn.click();
+    pauseBtn.click();
+    window.leaving=true;
+    return idx;
+  })()`);
   await send('Page.reload'); await ready();
   assert.equal(await run('game.state.paused && board.inert && toggleAnswerBtn.disabled'),true);
-  await run('resumeOverlayBtn.click();game.applyHint();pauseBtn.click()');
+  await run('resumeOverlayBtn.click()');
+  assert.equal(await run('game.state.selectedIdx'),selected);
+  assert.equal(await run(`(()=>{
+    const s=game.state,i=s.selectedIdx;
+    if(!s.memoMode || !s.autoMemo || !board.children[i].classList.contains('selected')) return false;
+    numpad.children[s.solution[i]-1].click();
+    return s.userBoard[i]===0 && !!s.autoMemoExcluded[i];
+  })()`),true);
+  await run('game.applyHint();pauseBtn.click()');
   assert.equal(await run('hintExplainBox.offsetHeight'),0);
   assert.equal(await run('toastText.textContent'), '');
   await run('resumeOverlayBtn.click();savedGames.open=true');
@@ -266,6 +341,11 @@ try {
   assert.equal(await run('savedList.childElementCount>=4'),true);
   await run('window.confirm=()=>true;restartBtn.click()');
   assert.equal(await run('game.state.elapsedSeconds===0 && game.state.hintsUsed===0 && game.state.userBoard.join("")===game.state.puzzle.join("")'),true);
+  assert.equal(await run('!game.state.memoMode && game.state.selectedIdx===game.state.puzzle.indexOf(0) && !game.state.answerViewed'),true);
+  assert.equal(await run('toggleAnswerBtn.click();answerDialog.open'),true);
+  await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  assert.equal(await run('!answerDialog.open && !game.state.showAnswer && !game.state.answerViewed'),true);
   console.log('pause, history menu and restart OK');
   await new Promise(r=>setTimeout(r,3200));
   const elapsed=await run('window.leaving=true;game.state.elapsedSeconds');
