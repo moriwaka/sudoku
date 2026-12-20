@@ -25,7 +25,8 @@ writeFileSync(dir+'/game.html',html
       }
       initApp().then(()=> {
         window.game = {idle:()=>pendingSave, validateAsync, state, applyHint, undoLastMove, inputNumber, saveProgress,
-          copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, formatHintTechnique, findLogicalHint, prefix, STORAGE_KEY};
+          copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, formatHintTechnique, findLogicalHint,
+          canEditBoard, getConflictSet, runAnswerCheck, runWorker, prefix, STORAGE_KEY};
       });
 `));
 const chrome = spawn(process.env.CHROME_BIN || 'google-chrome',['--headless','--remote-debugging-pipe','--user-data-dir='+dir+'/profile'],
@@ -114,6 +115,8 @@ try {
     if(s.history.length || s.memoMode || s.autoMemo || s.userBoard[start]) return false;
     key(digit);
     key(digit,true);
+    if(s.userBoard[start]!==Number(digit) || s.history.length!==1) return false;
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Z',ctrlKey:true,shiftKey:true}));
     if(s.userBoard[start]!==Number(digit) || s.history.length!==1) return false;
     game.undoLastMove();
     key('ArrowRight',true);
@@ -435,6 +438,64 @@ try {
   assert.equal(chainHint.technique, 'ポインティング、裸のペア → 裸のシングル');
   assert.equal(chainHint.steps.length, 4);
   console.log('hint technique labels OK');
+
+  assert.equal(await run(`(() => {
+    const s = game.state;
+    const saved = { puzzle: s.puzzle, userBoard: s.userBoard, cleared: s.cleared, selectedIdx: s.selectedIdx };
+    try {
+      s.puzzle = [];
+      s.userBoard = [];
+      s.cleared = false;
+      if (game.getConflictSet().size !== 0 || game.canEditBoard()) return false;
+      game.renderBoard();
+      if (board.children.length !== 0 || !checkBtn.disabled || !toggleAnswerBtn.disabled || !pauseBtn.disabled || !board.inert) return false;
+      if (statusText.textContent !== '問題がありません') return false;
+      game.runAnswerCheck();
+      if (s.cleared) return false;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+      return true;
+    } finally {
+      s.puzzle = saved.puzzle;
+      s.userBoard = saved.userBoard;
+      s.cleared = saved.cleared;
+      s.selectedIdx = saved.selectedIdx;
+      game.renderBoard();
+    }
+  })()`), true);
+  assert.equal(await run(`(async () => {
+    const origRevoke = URL.revokeObjectURL;
+    const origWorker = window.Worker;
+    let revoked = 0, activeWhenPosted = false;
+    URL.revokeObjectURL = (u) => { revoked++; origRevoke.call(URL, u); };
+    window.Worker = class {
+      postMessage() {
+        activeWhenPosted = revoked === 0;
+        setTimeout(() => this.onmessage({ data: 'ok' }), 10);
+      }
+      terminate() {}
+    };
+    try {
+      const out = await game.runWorker('test', 1000);
+      return out === 'ok' && activeWhenPosted && revoked === 1;
+    } finally {
+      URL.revokeObjectURL = origRevoke;
+      window.Worker = origWorker;
+    }
+  })()`), true);
+  assert.equal(await run(`(async () => {
+    const id = '9'.padStart(81, '0');
+    const puzzle = Array.from(id, Number);
+    const key = game.prefix + id;
+    localStorage.setItem(key, JSON.stringify({ puzzle, userBoard: puzzle, level: 'unknown', updatedAt: 0 }));
+    savedGames.open = false;
+    savedGames.open = true;
+    await new Promise(r => setTimeout(r, 50));
+    const texts = Array.from(savedList.querySelectorAll('button')).map(b => b.textContent);
+    localStorage.removeItem(key);
+    savedGames.open = false;
+    return texts.includes('残り 80 マス · 00:00');
+  })()`), true);
+  console.log('empty board, redo shortcut, worker revoke and history label OK');
 } finally {
   clearTimeout(timeout);
   chrome.kill();

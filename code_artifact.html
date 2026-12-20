@@ -1815,6 +1815,8 @@
         return completed;
       }
 
+      let confettiTimer = null;
+
       function launchConfetti() {
         if (!confettiLayerEl) return;
         if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -1837,8 +1839,10 @@
           frag.appendChild(p);
         }
         confettiLayerEl.appendChild(frag);
-        setTimeout(() => {
+        if (confettiTimer) clearTimeout(confettiTimer);
+        confettiTimer = setTimeout(() => {
           confettiLayerEl.innerHTML = "";
+          confettiTimer = null;
         }, 4500);
       }
 
@@ -2343,6 +2347,7 @@
 
       function getConflictSet() {
         const conflicts = new Set();
+        if (state.puzzle.length !== 81 || state.userBoard.length !== 81) return conflicts;
         for (let i = 0; i < 81; i++) {
           const val = state.userBoard[i];
           if (val === 0) continue;
@@ -2394,7 +2399,7 @@
       }
 
       function canEditBoard() {
-        return !blocked && !generating && !state.paused && !state.showAnswer && !state.cleared;
+        return state.puzzle.length === 81 && !blocked && !generating && !state.paused && !state.showAnswer && !state.cleared;
       }
 
       function toggleAutoMemo() {
@@ -2621,7 +2626,11 @@
           }
           return { steps, techs };
         };
-        for (let iter = 0; iter < 30; iter++) {
+        // Candidate count strictly shrinks on every progressed iteration (<= 729 bits).
+        while (true) {
+          for (let i = 0; i < 81; i++) {
+            if (grid[i] === 0 && cands[i] === 0) return null;
+          }
           // 裸のシングル
           for (let i = 0; i < 81; i++) {
             if (grid[i] === 0 && popcount(cands[i]) === 1) {
@@ -3054,7 +3063,7 @@
       }
 
       function runAnswerCheck() {
-        if (state.paused || state.showAnswer) return;
+        if (generating || blocked || state.paused || state.showAnswer || state.puzzle.length !== 81) return;
         let wrongCount = 0;
         let emptyCount = 0;
         for (let i = 0; i < 81; i++) {
@@ -3110,23 +3119,26 @@
       }
 
       function renderBoard() {
-        const conflicts = state.showAnswer ? new Set() : getConflictSet();
-        const selectedVal = state.selectedIdx >= 0 ? state.userBoard[state.selectedIdx] : 0;
-        const selectedPeers = state.selectedIdx >= 0 ? new Set(PEERS[state.selectedIdx]) : new Set();
+        const hasBoard = state.puzzle.length === 81 && state.userBoard.length === 81;
+        const conflicts = !hasBoard || state.showAnswer ? new Set() : getConflictSet();
+        const selectedVal = hasBoard && state.selectedIdx >= 0 ? state.userBoard[state.selectedIdx] : 0;
+        const selectedPeers = hasBoard && state.selectedIdx >= 0 ? new Set(PEERS[state.selectedIdx]) : new Set();
 
         boardEl.classList.toggle("paused-blur", state.paused);
         pauseOverlayEl.classList.toggle("visible", state.paused);
 
         // クリアした瞬間を検出（読み込み直後の表示では演出しない）
-        const justCleared = prevCleared === false && state.cleared;
-        prevCleared = state.cleared;
+        const justCleared = hasBoard && prevCleared === false && state.cleared;
+        prevCleared = hasBoard ? state.cleared : null;
         const origin = fx.origin >= 0 ? fx.origin : 40;
         const or = Math.floor(origin / 9);
         const oc = origin % 9;
 
         const boardHadFocus = boardEl.contains(document.activeElement);
 
-        for (let i = 0; i < 81; i++) {
+        if (!hasBoard) {
+          boardEl.replaceChildren();
+        } else for (let i = 0; i < 81; i++) {
           const r = Math.floor(i / 9);
           const c = i % 9;
           const cell = boardEl.children[i] || document.createElement("button");
@@ -3226,8 +3238,8 @@
         resetFx();
         fx.origin = -1;
 
-        const remaining = state.userBoard.filter((v) => v === 0).length;
-        statusTextEl.textContent = `残り ${remaining} マス`;
+        const remaining = hasBoard ? state.userBoard.filter((v) => v === 0).length : 0;
+        statusTextEl.textContent = hasBoard ? `残り ${remaining} マス` : (generating ? "読み込み中..." : "問題がありません");
         timerDisplayEl.textContent = formatTime(state.elapsedSeconds);
         pauseBtn.textContent = state.paused ? "再開" : "一時停止";
         toggleAnswerBtn.textContent = state.showAnswer ? "答えを隠す" : "答えを表示";
@@ -3241,19 +3253,19 @@
         modeHelp.textContent = !state.memoMode ? "" : state.autoMemo ?
           "数字を押すと候補を除外・復元します" : "数字を押すとメモを追加・削除します";
         const busy = generating || blocked;
-        boardEl.inert = state.paused || busy;
+        boardEl.inert = state.paused || busy || !hasBoard;
         savedGames.inert = busy;
-        copyBtn.disabled = shareUrlBtn.disabled = generating || !state.puzzle.length;
-        restartBtn.disabled = busy || !state.puzzle.length;
+        copyBtn.disabled = shareUrlBtn.disabled = generating || !hasBoard;
+        restartBtn.disabled = busy || !hasBoard;
         generateBtn.disabled = busy;
         diffButtons.forEach(btn => btn.disabled = busy);
-        toggleAnswerBtn.disabled = busy || state.paused;
+        toggleAnswerBtn.disabled = busy || state.paused || !hasBoard;
         resumeOverlayBtn.disabled = busy;
-        const controlsLocked = busy || state.paused || state.showAnswer;
+        const controlsLocked = busy || state.paused || state.showAnswer || !hasBoard;
         const boardLocked = !canEditBoard();
         numButtons.forEach(btn => btn.disabled = boardLocked);
-        eraseBtn.textContent = state.autoMemo && state.userBoard[state.selectedIdx] === 0 ? "候補復元" : "消す";
-        pauseBtn.disabled = busy || state.cleared || state.showAnswer;
+        eraseBtn.textContent = state.autoMemo && hasBoard && state.userBoard[state.selectedIdx] === 0 ? "候補復元" : "消す";
+        pauseBtn.disabled = busy || state.cleared || state.showAnswer || !hasBoard;
         undoBtn.disabled = state.history.length === 0 || boardLocked;
         memoToggleBtn.disabled = boardLocked;
         autoMemoToggleBtn.disabled = boardLocked;
@@ -3362,7 +3374,7 @@
               if (legacyId === game.id) localStorage.removeItem(STORAGE_KEY);
               localStorage.removeItem(prefix + game.id);
               localStorage.removeItem(clockKey(game.id));
-              sessionStorage.removeItem("paused:" + game.id);
+              try { sessionStorage.removeItem("paused:" + game.id); } catch {}
             }
             renderHistory();
           } catch { showError("履歴を整理できませんでした。"); }
@@ -3382,7 +3394,7 @@
             btn.className = "mini-btn";
             const progress = game.cleared ? "クリア済み" : "残り " + game.userBoard.filter(v => !v).length + " マス";
             const date = game.updatedAt ? new Date(game.updatedAt).toLocaleString("ja-JP") : "";
-            btn.textContent = [DIFFICULTY_META[game.level]?.label, progress, formatTime(game.time), date].join(" · ");
+            btn.textContent = [DIFFICULTY_META[game.level]?.label, progress, formatTime(game.time), date].filter(Boolean).join(" · ");
             if (game.damagedNotes) btn.textContent += " · 一部のメモを復元できません";
             btn.onclick = () => { location.hash = "p=" + game.id; };
             savedList.append(btn);
@@ -3407,22 +3419,26 @@
       function runWorker(data, timeoutMs) {
         return new Promise((resolve, reject) => {
           const url = URL.createObjectURL(new Blob([appSource], { type: "text/javascript" }));
-          let worker, timeout;
+          let worker, timeout, settled = false;
+          const cleanup = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            worker?.terminate();
+            URL.revokeObjectURL(url);
+          };
           try {
             worker = new Worker(url);
             timeout = setTimeout(() => {
-              worker.terminate();
+              cleanup();
               resolve(null);
             }, timeoutMs);
-            worker.onmessage = e => { clearTimeout(timeout); worker.terminate(); resolve(e.data); };
-            worker.onerror = e => { clearTimeout(timeout); worker.terminate(); reject(e); };
+            worker.onmessage = e => { cleanup(); resolve(e.data); };
+            worker.onerror = e => { cleanup(); reject(e); };
             worker.postMessage(data);
           } catch (err) {
-            clearTimeout(timeout);
-            worker?.terminate();
+            cleanup();
             reject(err);
-          } finally {
-            URL.revokeObjectURL(url);
           }
         });
       }
@@ -3431,38 +3447,44 @@
         return runWorker(level, 5000).catch(() => generatePuzzleForLevel(level));
       }
 
+      let switchingPuzzle = false;
       async function requestNewPuzzle(level = state.level) {
-        if (generating || blocked) return;
-        await pendingSave;
-        if (generating || blocked || !confirmDiscardUnsaved()) return;
-        if (saveWarning.hidden && !state.cleared && state.puzzle.length && (state.history.length ||
-            state.userBoard.some((n,i) => n !== state.puzzle[i]) ||
-            state.memos.some(Boolean) || state.autoMemoExcluded.some(Boolean)) &&
-            !confirm("新しい問題を作りますか？ 今の問題にはブラウザの戻る操作で戻れます。")) return;
-        clearError();
-        updateClock();
-        generating = true;
-        renderBoard();
-        const originalLabel = generateBtn.textContent;
-        generateBtn.textContent = "作成中…";
-
+        if (generating || blocked || switchingPuzzle) return;
+        switchingPuzzle = true;
         try {
-          let result = await generateAsync(level);
-          if (result && result.evaluation.grade !== level) result = await generateAsync(level) || result;
-          if (!result) throw new Error("Generation returned null");
-          updateClock();
-          await saveProgress(false);
-          try { history.pushState(null, "", "#p=" + result.puzzle.join("") + "&l=" + result.evaluation.grade); } catch {}
-          openPuzzle(await loadSavedProgress(result.puzzle.join(""), result.evaluation) || result);
           await pendingSave;
-          if (state.level !== level) showToast("指定の難易度を生成できず、" + DIFFICULTY_META[state.level].label + "を表示しています");
-        } catch {
-          showError("問題の生成に失敗しました。もう一度お試しください。");
-        } finally {
+          if (generating || blocked || !confirmDiscardUnsaved()) return;
+          if (saveWarning.hidden && !state.cleared && state.puzzle.length && (state.history.length ||
+              state.userBoard.some((n,i) => n !== state.puzzle[i]) ||
+              state.memos.some(Boolean) || state.autoMemoExcluded.some(Boolean)) &&
+              !confirm("新しい問題を作りますか？ 今の問題にはブラウザの戻る操作で戻れます。")) return;
+          clearError();
           updateClock();
-          generating = false;
+          generating = true;
           renderBoard();
-          generateBtn.textContent = originalLabel;
+          const originalLabel = generateBtn.textContent;
+          generateBtn.textContent = "作成中…";
+
+          try {
+            let result = await generateAsync(level);
+            if (result && result.evaluation.grade !== level) result = await generateAsync(level) || result;
+            if (!result) throw new Error("Generation returned null");
+            updateClock();
+            await saveProgress(false);
+            try { history.pushState(null, "", "#p=" + result.puzzle.join("") + "&l=" + result.evaluation.grade); } catch {}
+            openPuzzle(await loadSavedProgress(result.puzzle.join(""), result.evaluation) || result);
+            await pendingSave;
+            if (state.level !== level) showToast("指定の難易度を生成できず、" + DIFFICULTY_META[state.level].label + "を表示しています");
+          } catch {
+            showError("問題の生成に失敗しました。もう一度お試しください。");
+          } finally {
+            updateClock();
+            generating = false;
+            renderBoard();
+            generateBtn.textContent = originalLabel;
+          }
+        } finally {
+          switchingPuzzle = false;
         }
       }
 
@@ -3636,10 +3658,10 @@
       });
 
       document.addEventListener("keydown", (e) => {
-        if (blocked || generating || e.isComposing) return;
+        if (blocked || generating || e.isComposing || state.puzzle.length !== 81) return;
         const arrow = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key);
         if (e.repeat && !arrow) return;
-        if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "z" || e.key === "Z")) {
           e.preventDefault();
           undoLastMove();
           return;
@@ -3671,8 +3693,10 @@
           state.selectedIdx = r * 9 + c;
           renderBoard();
           const cell = boardEl.children[state.selectedIdx];
-          cell.focus({ preventScroll: true });
-          cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+          if (cell) {
+            cell.focus({ preventScroll: true });
+            cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
         }
       });
 
