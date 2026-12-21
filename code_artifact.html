@@ -35,6 +35,12 @@
       --given-text: #1f2937;
       --answer-text: #0d9488;
       --answer-bg: #effcf9;
+      --hint-unit-bg: #e6f7f4;
+      --hint-focus-bg: #fef3c7;
+      --hint-focus-line: #d97706;
+      --hint-elim-bg: #ffe4e6;
+      --hint-elim-line: #e11d48;
+      --hint-target-bg: #ccfbf1;
       --selected-bg: #e0e3ff;
       --peer-bg: #f3f5fa;
       --same-num-bg: #d9dcff;
@@ -74,6 +80,12 @@
       --given-text: #f1f3f9;
       --answer-text: #5eead4;
       --answer-bg: #15302e;
+      --hint-unit-bg: #142c2c;
+      --hint-focus-bg: #3d2e12;
+      --hint-focus-line: #f59e0b;
+      --hint-elim-bg: #3f1824;
+      --hint-elim-line: #fb7185;
+      --hint-target-bg: #134e4a;
       --selected-bg: #343b74;
       --peer-bg: #232840;
       --same-num-bg: #2f3566;
@@ -264,7 +276,7 @@
     .difficulty-group {
       position: relative;
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       gap: 4px;
       padding: 4px;
       background: var(--panel-bg);
@@ -279,8 +291,9 @@
       color: var(--muted);
       padding: 8px 4px;
       border-radius: 9px;
-      font-size: 0.86rem;
+      font-size: 0.82rem;
       font-weight: 700;
+      white-space: nowrap;
       cursor: pointer;
       transition: color 0.2s ease, background 0.25s var(--ease-out), box-shadow 0.25s var(--ease-out), transform 0.1s ease;
     }
@@ -579,11 +592,125 @@
     }
 
     .hint-explain-steps li {
-      margin-bottom: 2px;
+      margin-bottom: 3px;
+    }
+
+    .hint-step-btn {
+      appearance: none;
+      display: block;
+      width: 100%;
+      text-align: left;
+      font: inherit;
+      line-height: 1.5;
+      color: inherit;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 7px;
+      padding: 3px 6px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .hint-step-btn:hover {
+      background: color-mix(in srgb, var(--answer-text) 10%, transparent);
+      color: var(--text);
+    }
+
+    .hint-step-btn.active {
+      background: color-mix(in srgb, var(--hint-focus-line) 16%, transparent);
+      border-color: var(--hint-focus-line);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .hint-step-btn:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
     }
 
     .hint-explain-summary {
       margin: 0;
+    }
+
+    .hint-explain-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid color-mix(in srgb, var(--answer-text) 20%, transparent);
+    }
+
+    .hint-legend {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .hint-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .hint-legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .hint-legend-swatch.target {
+      background: var(--hint-target-bg);
+      border: 1.5px solid var(--answer-text);
+    }
+
+    .hint-legend-swatch.focus {
+      background: var(--hint-focus-bg);
+      border: 1.5px solid var(--hint-focus-line);
+    }
+
+    .hint-legend-swatch.unit {
+      background: var(--hint-unit-bg);
+      border: 1px solid color-mix(in srgb, var(--answer-text) 45%, transparent);
+    }
+
+    .hint-legend-swatch.elim {
+      background: var(--hint-elim-bg);
+      border: 1.5px solid var(--hint-elim-line);
+    }
+
+    .hint-footer-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+    }
+
+    .hint-apply-btn {
+      border-color: var(--answer-text);
+      background: var(--answer-text);
+      color: #ffffff;
+      padding: 4px 12px;
+      font-size: 0.78rem;
+    }
+
+    :root[data-theme="dark"] .hint-apply-btn {
+      color: #0f1222;
+    }
+
+    .hint-apply-btn:hover {
+      color: #ffffff;
+      opacity: 0.9;
+    }
+
+    :root[data-theme="dark"] .hint-apply-btn:hover {
+      color: #0f1222;
     }
 
     /* 9×9 の数独盤面 */
@@ -593,6 +720,68 @@
       max-width: 440px;
       margin: 0 auto 14px;
       container-type: inline-size;
+    }
+
+    .board-coords-cols,
+    .board-coords-rows {
+      display: none;
+      position: absolute;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .board-wrap.hint-coords .board-coords-cols,
+    .board-wrap.hint-coords .board-coords-rows {
+      display: grid;
+    }
+
+    .board-coords-cols {
+      top: -8px;
+      left: 0;
+      right: 0;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      justify-items: center;
+    }
+
+    .board-coords-rows {
+      left: -7px;
+      top: 0;
+      bottom: 0;
+      grid-template-rows: repeat(9, minmax(0, 1fr));
+      align-items: center;
+    }
+
+    @media (min-width: 520px) {
+      .board-coords-rows {
+        left: -17px;
+      }
+    }
+
+    .coord-chip {
+      width: 14px;
+      height: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+      font-size: 0.62rem;
+      font-weight: 700;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      background: var(--surface-solid);
+      color: var(--muted);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .coord-chip.active {
+      background: var(--answer-text);
+      color: #ffffff;
+      border-color: var(--answer-text);
+    }
+
+    :root[data-theme="dark"] .coord-chip.active {
+      color: #0f1222;
     }
 
     .board {
@@ -746,6 +935,26 @@
       color: var(--answer-text);
       background: var(--answer-bg);
       font-weight: 600;
+    }
+
+    .cell.hint-unit {
+      background: var(--hint-unit-bg);
+    }
+
+    .cell.hint-elim {
+      background: var(--hint-elim-bg);
+      box-shadow: inset 0 0 0 1.5px var(--hint-elim-line);
+    }
+
+    .cell.hint-focus {
+      background: var(--hint-focus-bg);
+      box-shadow: inset 0 0 0 2px var(--hint-focus-line);
+    }
+
+    .cell.hint-target,
+    .cell.selected.hint-target:not(.conflict) {
+      background: var(--hint-target-bg);
+      box-shadow: inset 0 0 0 2.5px var(--answer-text);
     }
 
     .cell.conflict {
@@ -937,6 +1146,12 @@
       color: var(--answer-text);
     }
 
+    #hintBtn.active-hint {
+      background: var(--answer-bg);
+      border-color: var(--answer-text);
+      color: var(--answer-text);
+    }
+
     .numpad {
       display: grid;
       grid-template-columns: repeat(9, 1fr);
@@ -1086,7 +1301,7 @@
       h1 { font-size: 1.3rem; }
       .controls, .play-controls { gap: 6px; }
       .difficulty-group { padding: 2px; gap: 2px; }
-      .diff-btn { padding: 6px 2px; }
+      .diff-btn { padding: 6px 2px; font-size: 0.76rem; }
       .actions { grid-template-columns: 1fr 1fr; gap: 4px; }
       .actions .btn { grid-column: auto; min-height: 34px; padding: 5px 2px; font-size: .8rem; }
       .toast-row { margin-bottom: 3px; }
@@ -1139,6 +1354,7 @@
           <button type="button" class="diff-btn" data-level="easy">初級</button>
           <button type="button" class="diff-btn" data-level="medium">中級</button>
           <button type="button" class="diff-btn" data-level="hard">上級</button>
+          <button type="button" class="diff-btn" data-level="expert">超上級</button>
         </div>
 
         <div class="actions">
@@ -1178,7 +1394,17 @@
         <span id="modeHelp" aria-live="polite" hidden></span>
       </div>
 
-      <div class="board-wrap">
+      <div id="boardWrap" class="board-wrap">
+        <div id="coordCols" class="board-coords-cols" aria-hidden="true">
+          <span class="coord-chip">1</span><span class="coord-chip">2</span><span class="coord-chip">3</span>
+          <span class="coord-chip">4</span><span class="coord-chip">5</span><span class="coord-chip">6</span>
+          <span class="coord-chip">7</span><span class="coord-chip">8</span><span class="coord-chip">9</span>
+        </div>
+        <div id="coordRows" class="board-coords-rows" aria-hidden="true">
+          <span class="coord-chip">1</span><span class="coord-chip">2</span><span class="coord-chip">3</span>
+          <span class="coord-chip">4</span><span class="coord-chip">5</span><span class="coord-chip">6</span>
+          <span class="coord-chip">7</span><span class="coord-chip">8</span><span class="coord-chip">9</span>
+        </div>
         <div id="board" class="board" aria-label="9かける9の数独盤面"></div>
         <div id="pauseOverlay" class="pause-overlay">
           <p>一時停止中</p>
@@ -1220,6 +1446,13 @@
       </div>
       <ol id="hintExplainSteps" class="hint-explain-steps"></ol>
       <p id="hintExplainSummary" class="hint-explain-summary"></p>
+      <div id="hintExplainFooter" class="hint-explain-footer" hidden>
+        <div id="hintLegend" class="hint-legend" aria-hidden="true"></div>
+        <div class="hint-footer-actions">
+          <button type="button" id="hintConclusionBtn" class="mini-btn" hidden>結論を見る</button>
+          <button type="button" id="hintApplyBtn" class="mini-btn hint-apply-btn" hidden>この1手を入れる</button>
+        </div>
+      </div>
     </section>
 
     <footer>
@@ -1255,7 +1488,8 @@
         simple: { label: "かんたん" },
         easy:   { label: "初級" },
         medium: { label: "中級" },
-        hard:   { label: "上級" }
+        hard:   { label: "上級" },
+        expert: { label: "超上級" }
       };
 
       const UNITS = [];
@@ -1297,6 +1531,36 @@
         set.delete(idx);
         return Array.from(set);
       });
+
+      const PEER_SETS = PEERS.map((arr) => new Set(arr));
+
+      const BOX_NAMES = [
+        "左上", "上段中央", "右上",
+        "中段左", "中央", "中段右",
+        "左下", "下段中央", "右下"
+      ];
+
+      function formatCellPos(idx) {
+        return `${Math.floor(idx / 9) + 1}行${(idx % 9) + 1}列`;
+      }
+
+      function formatBoxName(boxIdx) {
+        return `${BOX_NAMES[boxIdx]}ブロック`;
+      }
+
+      function formatUnitName(unit) {
+        if (unit.type === "row") return `第${unit.index + 1}行`;
+        if (unit.type === "col") return `第${unit.index + 1}列`;
+        return formatBoxName(unit.index);
+      }
+
+      function maskToDigits(mask) {
+        const res = [];
+        for (let d = 1; d <= 9; d++) {
+          if (mask & (1 << (d - 1))) res.push(d);
+        }
+        return res;
+      }
 
       const ALL_CANDS = 0x1ff;
 
@@ -1361,6 +1625,1080 @@
         return true;
       }
 
+      function applyCandidateElimination(grid, cands, onStep) {
+        const detail = typeof onStep === "function";
+
+        // 1. 裸のペア
+        for (let u = 0; u < UNITS.length; u++) {
+          const unit = UNITS[u];
+          const cells = unit.cells;
+          const pairCells = [];
+          for (let k = 0; k < 9; k++) {
+            const idx = cells[k];
+            if (grid[idx] === 0 && popcount(cands[idx]) === 2) pairCells.push(idx);
+          }
+          for (let a = 0; a < pairCells.length; a++) {
+            for (let b = a + 1; b < pairCells.length; b++) {
+              const mask = cands[pairCells[a]];
+              if (mask !== cands[pairCells[b]]) continue;
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let k = 0; k < 9; k++) {
+                const idx = cells[k];
+                if (idx !== pairCells[a] && idx !== pairCells[b] && grid[idx] === 0) {
+                  const removed = cands[idx] & mask;
+                  if (removed) {
+                    cands[idx] &= ~mask;
+                    if (!detail && cands[idx] === 0) return "contradiction";
+                    if (detail) elims.push({ idx, mask: removed });
+                    changed = true;
+                  }
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const ds = maskToDigits(mask);
+                  const inv = ALL_CANDS & ~mask;
+                  onStep({
+                    statKey: "nakedPair",
+                    tech: "裸のペア",
+                    text: `【裸のペア】${formatUnitName(unit)}の ${formatCellPos(pairCells[a])}・${formatCellPos(pairCells[b])} はどちらも候補が {${ds.join(", ")}} のみなので、同じ範囲の他のマスから ${ds.join("・")} を除外できます。`,
+                    unitCells: cells.slice(),
+                    focusCells: [pairCells[a], pairCells[b]],
+                    elimCells: elims.map((e) => e.idx),
+                    elims,
+                    depSpecs: [{ idx: pairCells[a], mask: inv }, { idx: pairCells[b], mask: inv }]
+                  });
+                }
+                return "nakedPair";
+              }
+            }
+          }
+        }
+
+        // 2. ポインティング
+        for (let b = 0; b < 9; b++) {
+          const boxCells = UNITS[18 + b].cells;
+          for (let d = 1; d <= 9; d++) {
+            const bit = 1 << (d - 1);
+            let row = -1, col = -1;
+            let sameRow = true, sameCol = true;
+            let found = 0;
+            for (let k = 0; k < 9; k++) {
+              const idx = boxCells[k];
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                const r = Math.floor(idx / 9);
+                const c = idx % 9;
+                if (row === -1) { row = r; col = c; }
+                else {
+                  if (r !== row) sameRow = false;
+                  if (c !== col) sameCol = false;
+                }
+                found++;
+              }
+            }
+            if (found >= 2 && sameRow) {
+              const rowCells = UNITS[row].cells;
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let k = 0; k < 9; k++) {
+                const idx = rowCells[k];
+                const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
+                if (idxBox !== b && grid[idx] === 0 && (cands[idx] & bit)) {
+                  cands[idx] &= ~bit;
+                  if (!detail && cands[idx] === 0) return "contradiction";
+                  if (detail) elims.push({ idx, mask: bit });
+                  changed = true;
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const focusCells = [];
+                  const depSpecs = [];
+                  for (let k = 0; k < 9; k++) {
+                    const idx = boxCells[k];
+                    if (grid[idx] !== 0) continue;
+                    if (Math.floor(idx / 9) === row && (cands[idx] & bit)) focusCells.push(idx);
+                    else if (Math.floor(idx / 9) !== row) depSpecs.push({ idx, mask: bit });
+                  }
+                  onStep({
+                    statKey: "pointing",
+                    tech: "ポインティング",
+                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${row + 1}行に並んでいるため、第${row + 1}行の他のブロックのマスから ${d} を除外できます。`,
+                    unitCells: Array.from(new Set(boxCells.concat(rowCells))),
+                    focusCells,
+                    elimCells: elims.map((e) => e.idx),
+                    elims,
+                    depSpecs
+                  });
+                }
+                return "pointing";
+              }
+            }
+            if (found >= 2 && sameCol) {
+              const colCells = UNITS[9 + col].cells;
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let k = 0; k < 9; k++) {
+                const idx = colCells[k];
+                const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
+                if (idxBox !== b && grid[idx] === 0 && (cands[idx] & bit)) {
+                  cands[idx] &= ~bit;
+                  if (!detail && cands[idx] === 0) return "contradiction";
+                  if (detail) elims.push({ idx, mask: bit });
+                  changed = true;
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const focusCells = [];
+                  const depSpecs = [];
+                  for (let k = 0; k < 9; k++) {
+                    const idx = boxCells[k];
+                    if (grid[idx] !== 0) continue;
+                    if ((idx % 9) === col && (cands[idx] & bit)) focusCells.push(idx);
+                    else if ((idx % 9) !== col) depSpecs.push({ idx, mask: bit });
+                  }
+                  onStep({
+                    statKey: "pointing",
+                    tech: "ポインティング",
+                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${col + 1}列に並んでいるため、第${col + 1}列の他のブロックのマスから ${d} を除外できます。`,
+                    unitCells: Array.from(new Set(boxCells.concat(colCells))),
+                    focusCells,
+                    elimCells: elims.map((e) => e.idx),
+                    elims,
+                    depSpecs
+                  });
+                }
+                return "pointing";
+              }
+            }
+          }
+        }
+
+        // 3. ボックス・ライン削減
+        for (let u = 0; u < 18; u++) {
+          const unit = UNITS[u];
+          const lineCells = unit.cells;
+          for (let d = 1; d <= 9; d++) {
+            const bit = 1 << (d - 1);
+            let box = -1;
+            let sameBox = true;
+            let found = 0;
+            for (let k = 0; k < 9; k++) {
+              const idx = lineCells[k];
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
+                if (box === -1) box = idxBox;
+                else if (box !== idxBox) sameBox = false;
+                found++;
+              }
+            }
+            if (found >= 2 && sameBox) {
+              const boxCells = UNITS[18 + box].cells;
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let k = 0; k < 9; k++) {
+                const idx = boxCells[k];
+                const onLine = u < 9 ? Math.floor(idx / 9) === u : (idx % 9) === (u - 9);
+                if (!onLine && grid[idx] === 0 && (cands[idx] & bit)) {
+                  cands[idx] &= ~bit;
+                  if (!detail && cands[idx] === 0) return "contradiction";
+                  if (detail) elims.push({ idx, mask: bit });
+                  changed = true;
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const focusCells = [];
+                  const depSpecs = [];
+                  for (let k = 0; k < 9; k++) {
+                    const idx = lineCells[k];
+                    if (grid[idx] !== 0) continue;
+                    const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
+                    if (idxBox === box && (cands[idx] & bit)) focusCells.push(idx);
+                    else if (idxBox !== box) depSpecs.push({ idx, mask: bit });
+                  }
+                  onStep({
+                    statKey: "boxLine",
+                    tech: "ボックス・ライン削減",
+                    text: `【ボックス・ライン削減】${formatUnitName(unit)}で ${d} の候補が${formatBoxName(box)}内に限定されるため、${formatBoxName(box)}の他のマスから ${d} を除外できます。`,
+                    unitCells: Array.from(new Set(lineCells.concat(boxCells))),
+                    focusCells,
+                    elimCells: elims.map((e) => e.idx),
+                    elims,
+                    depSpecs
+                  });
+                }
+                return "boxLine";
+              }
+            }
+          }
+        }
+
+        // 4. 隠れたペア
+        for (let u = 0; u < UNITS.length; u++) {
+          const unit = UNITS[u];
+          const cells = unit.cells;
+          const digitPositions = [];
+          for (let d = 1; d <= 9; d++) {
+            const bit = 1 << (d - 1);
+            const pos = [];
+            for (let k = 0; k < 9; k++) {
+              const idx = cells[k];
+              if (grid[idx] === 0 && (cands[idx] & bit)) pos.push(idx);
+            }
+            if (pos.length === 2) {
+              digitPositions.push({ d, bit, a: pos[0], b: pos[1] });
+            }
+          }
+          for (let i = 0; i < digitPositions.length; i++) {
+            for (let j = i + 1; j < digitPositions.length; j++) {
+              const p1 = digitPositions[i];
+              const p2 = digitPositions[j];
+              if (p1.a !== p2.a || p1.b !== p2.b) continue;
+              const keepMask = p1.bit | p2.bit;
+              const removedA = cands[p1.a] & ~keepMask;
+              const removedB = cands[p1.b] & ~keepMask;
+              if (!removedA && !removedB) continue;
+              const elims = detail ? [] : null;
+              if (removedA) {
+                cands[p1.a] = keepMask;
+                if (detail) elims.push({ idx: p1.a, mask: removedA });
+              }
+              if (removedB) {
+                cands[p1.b] = keepMask;
+                if (detail) elims.push({ idx: p1.b, mask: removedB });
+              }
+              if (detail) {
+                const depSpecs = [];
+                for (let k = 0; k < 9; k++) {
+                  const idx = cells[k];
+                  if (grid[idx] === 0 && idx !== p1.a && idx !== p1.b) {
+                    depSpecs.push({ idx, mask: keepMask });
+                  }
+                }
+                onStep({
+                  statKey: "hiddenPair",
+                  tech: "隠れたペア",
+                  text: `【隠れたペア】${formatUnitName(unit)}で ${p1.d}・${p2.d} が入るのは ${formatCellPos(p1.a)}・${formatCellPos(p1.b)} だけなので、この2マスから他の候補を除外できます。`,
+                  unitCells: cells.slice(),
+                  focusCells: [p1.a, p1.b],
+                  elimCells: elims.map((e) => e.idx),
+                  elims,
+                  depSpecs
+                });
+              }
+              return "hiddenPair";
+            }
+          }
+        }
+
+        // 5. 裸のトリプル
+        for (let u = 0; u < UNITS.length; u++) {
+          const unit = UNITS[u];
+          const cells = unit.cells;
+          const candCells = [];
+          for (let k = 0; k < 9; k++) {
+            const idx = cells[k];
+            if (grid[idx] === 0) {
+              const cnt = popcount(cands[idx]);
+              if (cnt === 2 || cnt === 3) candCells.push(idx);
+            }
+          }
+          for (let a = 0; a < candCells.length; a++) {
+            for (let b = a + 1; b < candCells.length; b++) {
+              const ab = cands[candCells[a]] | cands[candCells[b]];
+              if (popcount(ab) > 3) continue;
+              for (let c = b + 1; c < candCells.length; c++) {
+                const unionMask = ab | cands[candCells[c]];
+                if (popcount(unionMask) !== 3) continue;
+                const c1 = candCells[a], c2 = candCells[b], c3 = candCells[c];
+                const elims = detail ? [] : null;
+                let changed = false;
+                for (let k = 0; k < 9; k++) {
+                  const idx = cells[k];
+                  if (idx !== c1 && idx !== c2 && idx !== c3 && grid[idx] === 0) {
+                    const removed = cands[idx] & unionMask;
+                    if (removed) {
+                      cands[idx] &= ~unionMask;
+                      if (!detail && cands[idx] === 0) return "contradiction";
+                      if (detail) elims.push({ idx, mask: removed });
+                      changed = true;
+                    }
+                  }
+                }
+                if (changed) {
+                  if (detail) {
+                    const ds = maskToDigits(unionMask);
+                    const inv = ALL_CANDS & ~unionMask;
+                    onStep({
+                      statKey: "nakedTriple",
+                      tech: "裸のトリプル",
+                      text: `【裸のトリプル】${formatUnitName(unit)}の ${formatCellPos(c1)}・${formatCellPos(c2)}・${formatCellPos(c3)} は候補が {${ds.join(", ")}} の3種類のみなので、同じ範囲の他のマスから ${ds.join("・")} を除外できます。`,
+                      unitCells: cells.slice(),
+                      focusCells: [c1, c2, c3],
+                      elimCells: elims.map((e) => e.idx),
+                      elims,
+                      depSpecs: [{ idx: c1, mask: inv }, { idx: c2, mask: inv }, { idx: c3, mask: inv }]
+                    });
+                  }
+                  return "nakedTriple";
+                }
+              }
+            }
+          }
+        }
+
+        // 6. 隠れたトリプル
+        for (let u = 0; u < UNITS.length; u++) {
+          const unit = UNITS[u];
+          const cells = unit.cells;
+          const digitPositions = [];
+          for (let d = 1; d <= 9; d++) {
+            const bit = 1 << (d - 1);
+            let posMask = 0;
+            let count = 0;
+            for (let k = 0; k < 9; k++) {
+              const idx = cells[k];
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                posMask |= 1 << k;
+                count++;
+              }
+            }
+            if (count === 2 || count === 3) {
+              digitPositions.push({ d, bit, posMask });
+            }
+          }
+          for (let i = 0; i < digitPositions.length; i++) {
+            for (let j = i + 1; j < digitPositions.length; j++) {
+              const p12 = digitPositions[i].posMask | digitPositions[j].posMask;
+              if (popcount(p12) > 3) continue;
+              for (let l = j + 1; l < digitPositions.length; l++) {
+                const posMask = p12 | digitPositions[l].posMask;
+                if (popcount(posMask) !== 3) continue;
+                const keepMask = digitPositions[i].bit | digitPositions[j].bit | digitPositions[l].bit;
+                const tripleCells = [];
+                const elims = detail ? [] : null;
+                let changed = false;
+                for (let k = 0; k < 9; k++) {
+                  if ((posMask & (1 << k)) === 0) continue;
+                  const idx = cells[k];
+                  tripleCells.push(idx);
+                  const removed = cands[idx] & ~keepMask;
+                  if (removed) {
+                    cands[idx] &= keepMask;
+                    if (!detail && cands[idx] === 0) return "contradiction";
+                    if (detail) elims.push({ idx, mask: removed });
+                    changed = true;
+                  }
+                }
+                if (changed) {
+                  if (detail) {
+                    const ds = [digitPositions[i].d, digitPositions[j].d, digitPositions[l].d];
+                    const depSpecs = [];
+                    for (let k = 0; k < 9; k++) {
+                      if ((posMask & (1 << k)) === 0 && grid[cells[k]] === 0) {
+                        depSpecs.push({ idx: cells[k], mask: keepMask });
+                      }
+                    }
+                    onStep({
+                      statKey: "hiddenTriple",
+                      tech: "隠れたトリプル",
+                      text: `【隠れたトリプル】${formatUnitName(unit)}で ${ds.join("・")} が入るのは ${tripleCells.map(formatCellPos).join("・")} の3マスだけなので、これらから他の候補を除外できます。`,
+                      unitCells: cells.slice(),
+                      focusCells: tripleCells,
+                      elimCells: elims.map((e) => e.idx),
+                      elims,
+                      depSpecs
+                    });
+                  }
+                  return "hiddenTriple";
+                }
+              }
+            }
+          }
+        }
+
+        // 7. X-Wing（行ベース・列ベース）
+        for (let d = 1; d <= 9; d++) {
+          const bit = 1 << (d - 1);
+          const rowPairs = [];
+          for (let r = 0; r < 9; r++) {
+            let c1 = -1, c2 = -1, count = 0;
+            for (let c = 0; c < 9; c++) {
+              const idx = r * 9 + c;
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                if (count === 0) c1 = c;
+                else if (count === 1) c2 = c;
+                count++;
+                if (count > 2) break;
+              }
+            }
+            if (count === 2) rowPairs.push({ r, c1, c2 });
+          }
+          for (let a = 0; a < rowPairs.length; a++) {
+            for (let b = a + 1; b < rowPairs.length; b++) {
+              const p1 = rowPairs[a], p2 = rowPairs[b];
+              if (p1.c1 !== p2.c1 || p1.c2 !== p2.c2) continue;
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let r = 0; r < 9; r++) {
+                if (r === p1.r || r === p2.r) continue;
+                for (const col of [p1.c1, p1.c2]) {
+                  const idx = r * 9 + col;
+                  if (grid[idx] === 0 && (cands[idx] & bit)) {
+                    cands[idx] &= ~bit;
+                    if (!detail && cands[idx] === 0) return "contradiction";
+                    if (detail) elims.push({ idx, mask: bit });
+                    changed = true;
+                  }
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const depSpecs = [];
+                  for (const row of [p1.r, p2.r]) {
+                    for (let c = 0; c < 9; c++) {
+                      if (c !== p1.c1 && c !== p1.c2 && grid[row * 9 + c] === 0) {
+                        depSpecs.push({ idx: row * 9 + c, mask: bit });
+                      }
+                    }
+                  }
+                  onStep({
+                    statKey: "xWing",
+                    tech: "X-Wing",
+                    text: `【X-Wing】第${p1.r + 1}行と第${p2.r + 1}行で ${d} の候補がどちらも第${p1.c1 + 1}列・第${p1.c2 + 1}列の2マスだけなので、第${p1.c1 + 1}列・第${p1.c2 + 1}列の他のマスから ${d} を除外できます。`,
+                    unitCells: Array.from(new Set(UNITS[p1.r].cells.concat(UNITS[p2.r].cells, UNITS[9 + p1.c1].cells, UNITS[9 + p1.c2].cells))),
+                    focusCells: [p1.r * 9 + p1.c1, p1.r * 9 + p1.c2, p2.r * 9 + p1.c1, p2.r * 9 + p1.c2],
+                    elimCells: elims.map((e) => e.idx),
+                    elims,
+                    depSpecs
+                  });
+                }
+                return "xWing";
+              }
+            }
+          }
+
+          const colPairs = [];
+          for (let c = 0; c < 9; c++) {
+            let r1 = -1, r2 = -1, count = 0;
+            for (let r = 0; r < 9; r++) {
+              const idx = r * 9 + c;
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                if (count === 0) r1 = r;
+                else if (count === 1) r2 = r;
+                count++;
+                if (count > 2) break;
+              }
+            }
+            if (count === 2) colPairs.push({ c, r1, r2 });
+          }
+          for (let a = 0; a < colPairs.length; a++) {
+            for (let b = a + 1; b < colPairs.length; b++) {
+              const p1 = colPairs[a], p2 = colPairs[b];
+              if (p1.r1 !== p2.r1 || p1.r2 !== p2.r2) continue;
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let c = 0; c < 9; c++) {
+                if (c === p1.c || c === p2.c) continue;
+                for (const row of [p1.r1, p1.r2]) {
+                  const idx = row * 9 + c;
+                  if (grid[idx] === 0 && (cands[idx] & bit)) {
+                    cands[idx] &= ~bit;
+                    if (!detail && cands[idx] === 0) return "contradiction";
+                    if (detail) elims.push({ idx, mask: bit });
+                    changed = true;
+                  }
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const depSpecs = [];
+                  for (const col of [p1.c, p2.c]) {
+                    for (let r = 0; r < 9; r++) {
+                      if (r !== p1.r1 && r !== p1.r2 && grid[r * 9 + col] === 0) {
+                        depSpecs.push({ idx: r * 9 + col, mask: bit });
+                      }
+                    }
+                  }
+                  onStep({
+                    statKey: "xWing",
+                    tech: "X-Wing",
+                    text: `【X-Wing】第${p1.c + 1}列と第${p2.c + 1}列で ${d} の候補がどちらも第${p1.r1 + 1}行・第${p1.r2 + 1}行の2マスだけなので、第${p1.r1 + 1}行・第${p1.r2 + 1}行の他のマスから ${d} を除外できます。`,
+                    unitCells: Array.from(new Set(UNITS[9 + p1.c].cells.concat(UNITS[9 + p2.c].cells, UNITS[p1.r1].cells, UNITS[p1.r2].cells))),
+                    focusCells: [p1.r1 * 9 + p1.c, p1.r2 * 9 + p1.c, p1.r1 * 9 + p2.c, p1.r2 * 9 + p2.c],
+                    elimCells: elims.map((e) => e.idx),
+                    elims,
+                    depSpecs
+                  });
+                }
+                return "xWing";
+              }
+            }
+          }
+        }
+
+        // 8. XY-Wing
+        for (let p = 0; p < 81; p++) {
+          if (grid[p] !== 0 || popcount(cands[p]) !== 2) continue;
+          const pMask = cands[p];
+          const wings = [];
+          const pPeers = PEERS[p];
+          for (let k = 0; k < pPeers.length; k++) {
+            const w = pPeers[k];
+            if (grid[w] === 0 && popcount(cands[w]) === 2 && popcount(cands[w] & pMask) === 1) {
+              wings.push(w);
+            }
+          }
+          for (let a = 0; a < wings.length; a++) {
+            const w1 = wings[a];
+            const s1 = cands[w1] & pMask;
+            const z1 = cands[w1] & ~pMask;
+            for (let b = a + 1; b < wings.length; b++) {
+              const w2 = wings[b];
+              if ((cands[w2] & pMask) === s1) continue;
+              if ((cands[w2] & ~pMask) !== z1) continue;
+              const w1Peers = PEERS[w1];
+              const w2Set = PEER_SETS[w2];
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let k = 0; k < w1Peers.length; k++) {
+                const idx = w1Peers[k];
+                if (idx !== p && grid[idx] === 0 && w2Set.has(idx) && (cands[idx] & z1)) {
+                  cands[idx] &= ~z1;
+                  if (!detail && cands[idx] === 0) return "contradiction";
+                  if (detail) elims.push({ idx, mask: z1 });
+                  changed = true;
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const pDs = maskToDigits(pMask);
+                  const zDigit = singleDigit(z1);
+                  const commonPeers = w1Peers.filter((idx) => idx !== p && w2Set.has(idx));
+                  onStep({
+                    statKey: "xyWing",
+                    tech: "XY-Wing",
+                    text: `【XY-Wing】${formatCellPos(p)}（候補 {${pDs.join(", ")}}）を軸に ${formatCellPos(w1)}・${formatCellPos(w2)} のどちらかに必ず ${zDigit} が入るため、両方から見えるマスから ${zDigit} を除外できます。`,
+                    unitCells: Array.from(new Set(commonPeers.concat([p, w1, w2]))),
+                    focusCells: [p, w1, w2],
+                    elimCells: elims.map((e) => e.idx),
+                    elims,
+                    depSpecs: [
+                      { idx: p, mask: ALL_CANDS & ~pMask },
+                      { idx: w1, mask: ALL_CANDS & ~cands[w1] },
+                      { idx: w2, mask: ALL_CANDS & ~cands[w2] }
+                    ]
+                  });
+                }
+                return "xyWing";
+              }
+            }
+          }
+        }
+
+        // 9. Skyscraper & 10. 2-String Kite（単一数字の2箇所行・列ペアを利用）
+        const boxOf = (idx) => Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
+        const digitRowPairs = Array(10);
+        const digitColPairs = Array(10);
+        for (let d = 1; d <= 9; d++) {
+          const bit = 1 << (d - 1);
+          const rowPairs = [];
+          for (let r = 0; r < 9; r++) {
+            let c1 = -1, c2 = -1, count = 0;
+            for (let c = 0; c < 9; c++) {
+              const idx = r * 9 + c;
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                if (count === 0) c1 = c;
+                else if (count === 1) c2 = c;
+                count++;
+                if (count > 2) break;
+              }
+            }
+            if (count === 2) rowPairs.push({ r, c1, c2 });
+          }
+          const colPairs = [];
+          for (let c = 0; c < 9; c++) {
+            let r1 = -1, r2 = -1, count = 0;
+            for (let r = 0; r < 9; r++) {
+              const idx = r * 9 + c;
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                if (count === 0) r1 = r;
+                else if (count === 1) r2 = r;
+                count++;
+                if (count > 2) break;
+              }
+            }
+            if (count === 2) colPairs.push({ c, r1, r2 });
+          }
+          digitRowPairs[d] = rowPairs;
+          digitColPairs[d] = colPairs;
+
+          // 9a. Skyscraper（行ベース）
+          for (let a = 0; a < rowPairs.length; a++) {
+            for (let b = a + 1; b < rowPairs.length; b++) {
+              const p1 = rowPairs[a], p2 = rowPairs[b];
+              let baseCol = -1, roofCol1 = -1, roofCol2 = -1;
+              if (p1.c1 === p2.c1 && p1.c2 !== p2.c2) { baseCol = p1.c1; roofCol1 = p1.c2; roofCol2 = p2.c2; }
+              else if (p1.c1 === p2.c2 && p1.c2 !== p2.c1) { baseCol = p1.c1; roofCol1 = p1.c2; roofCol2 = p2.c1; }
+              else if (p1.c2 === p2.c1 && p1.c1 !== p2.c2) { baseCol = p1.c2; roofCol1 = p1.c1; roofCol2 = p2.c2; }
+              else if (p1.c2 === p2.c2 && p1.c1 !== p2.c1) { baseCol = p1.c2; roofCol1 = p1.c1; roofCol2 = p2.c1; }
+              if (baseCol === -1) continue;
+              const base1 = p1.r * 9 + baseCol, base2 = p2.r * 9 + baseCol;
+              const roof1 = p1.r * 9 + roofCol1, roof2 = p2.r * 9 + roofCol2;
+              const r1Peers = PEERS[roof1];
+              const r2Set = PEER_SETS[roof2];
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let k = 0; k < r1Peers.length; k++) {
+                const idx = r1Peers[k];
+                if (idx !== base1 && idx !== base2 && grid[idx] === 0 && r2Set.has(idx) && (cands[idx] & bit)) {
+                  cands[idx] &= ~bit;
+                  if (!detail && cands[idx] === 0) return "contradiction";
+                  if (detail) elims.push({ idx, mask: bit });
+                  changed = true;
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const depSpecs = [];
+                  for (const rp of [p1, p2]) {
+                    for (let c = 0; c < 9; c++) {
+                      if (c !== rp.c1 && c !== rp.c2 && grid[rp.r * 9 + c] === 0) {
+                        depSpecs.push({ idx: rp.r * 9 + c, mask: bit });
+                      }
+                    }
+                  }
+                  onStep({
+                    statKey: "skyscraper",
+                    tech: "Skyscraper",
+                    text: `【Skyscraper】第${p1.r + 1}行と第${p2.r + 1}行で ${d} の候補はそれぞれ2マスだけで、第${baseCol + 1}列で揃っています。もう一方の ${formatCellPos(roof1)}・${formatCellPos(roof2)} のどちらかに必ず ${d} が入るため、両方から見えるマスから ${d} を除外できます。`,
+                    unitCells: Array.from(new Set(UNITS[p1.r].cells.concat(UNITS[p2.r].cells, UNITS[9 + baseCol].cells))),
+                    focusCells: [base1, base2, roof1, roof2],
+                    elimCells: elims.map((e) => e.idx),
+                    elims,
+                    depSpecs
+                  });
+                }
+                return "skyscraper";
+              }
+            }
+          }
+
+          // 9b. Skyscraper（列ベース）
+          for (let a = 0; a < colPairs.length; a++) {
+            for (let b = a + 1; b < colPairs.length; b++) {
+              const p1 = colPairs[a], p2 = colPairs[b];
+              let baseRow = -1, roofRow1 = -1, roofRow2 = -1;
+              if (p1.r1 === p2.r1 && p1.r2 !== p2.r2) { baseRow = p1.r1; roofRow1 = p1.r2; roofRow2 = p2.r2; }
+              else if (p1.r1 === p2.r2 && p1.r2 !== p2.r1) { baseRow = p1.r1; roofRow1 = p1.r2; roofRow2 = p2.r1; }
+              else if (p1.r2 === p2.r1 && p1.r1 !== p2.r2) { baseRow = p1.r2; roofRow1 = p1.r1; roofRow2 = p2.r2; }
+              else if (p1.r2 === p2.r2 && p1.r1 !== p2.r1) { baseRow = p1.r2; roofRow1 = p1.r1; roofRow2 = p2.r1; }
+              if (baseRow === -1) continue;
+              const base1 = baseRow * 9 + p1.c, base2 = baseRow * 9 + p2.c;
+              const roof1 = roofRow1 * 9 + p1.c, roof2 = roofRow2 * 9 + p2.c;
+              const r1Peers = PEERS[roof1];
+              const r2Set = PEER_SETS[roof2];
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let k = 0; k < r1Peers.length; k++) {
+                const idx = r1Peers[k];
+                if (idx !== base1 && idx !== base2 && grid[idx] === 0 && r2Set.has(idx) && (cands[idx] & bit)) {
+                  cands[idx] &= ~bit;
+                  if (!detail && cands[idx] === 0) return "contradiction";
+                  if (detail) elims.push({ idx, mask: bit });
+                  changed = true;
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const depSpecs = [];
+                  for (const cp of [p1, p2]) {
+                    for (let r = 0; r < 9; r++) {
+                      if (r !== cp.r1 && r !== cp.r2 && grid[r * 9 + cp.c] === 0) {
+                        depSpecs.push({ idx: r * 9 + cp.c, mask: bit });
+                      }
+                    }
+                  }
+                  onStep({
+                    statKey: "skyscraper",
+                    tech: "Skyscraper",
+                    text: `【Skyscraper】第${p1.c + 1}列と第${p2.c + 1}列で ${d} の候補はそれぞれ2マスだけで、第${baseRow + 1}行で揃っています。もう一方の ${formatCellPos(roof1)}・${formatCellPos(roof2)} のどちらかに必ず ${d} が入るため、両方から見えるマスから ${d} を除外できます。`,
+                    unitCells: Array.from(new Set(UNITS[9 + p1.c].cells.concat(UNITS[9 + p2.c].cells, UNITS[baseRow].cells))),
+                    focusCells: [base1, base2, roof1, roof2],
+                    elimCells: elims.map((e) => e.idx),
+                    elims,
+                    depSpecs
+                  });
+                }
+                return "skyscraper";
+              }
+            }
+          }
+        }
+
+        // 10. 2-String Kite
+        for (let d = 1; d <= 9; d++) {
+          const bit = 1 << (d - 1);
+          const rowPairs = digitRowPairs[d];
+          const colPairs = digitColPairs[d];
+          for (let a = 0; a < rowPairs.length; a++) {
+            const rp = rowPairs[a];
+            const rCells = [rp.r * 9 + rp.c1, rp.r * 9 + rp.c2];
+            for (let b = 0; b < colPairs.length; b++) {
+              const cp = colPairs[b];
+              const cCells = [cp.r1 * 9 + cp.c, cp.r2 * 9 + cp.c];
+              for (let ri = 0; ri < 2; ri++) {
+                const rIn = rCells[ri], rOut = rCells[1 - ri];
+                const bIn = boxOf(rIn);
+                for (let ci = 0; ci < 2; ci++) {
+                  const cIn = cCells[ci], cOut = cCells[1 - ci];
+                  if (rIn === cIn || rOut === cIn || rIn === cOut || rOut === cOut) continue;
+                  if (bIn !== boxOf(cIn)) continue;
+                  const rOutPeers = PEERS[rOut];
+                  const cOutSet = PEER_SETS[cOut];
+                  const elims = detail ? [] : null;
+                  let changed = false;
+                  for (let k = 0; k < rOutPeers.length; k++) {
+                    const idx = rOutPeers[k];
+                    if (idx !== rIn && idx !== cIn && grid[idx] === 0 && cOutSet.has(idx) && (cands[idx] & bit)) {
+                      cands[idx] &= ~bit;
+                      if (!detail && cands[idx] === 0) return "contradiction";
+                      if (detail) elims.push({ idx, mask: bit });
+                      changed = true;
+                    }
+                  }
+                  if (changed) {
+                    if (detail) {
+                      const depSpecs = [];
+                      for (let c = 0; c < 9; c++) {
+                        if (c !== rp.c1 && c !== rp.c2 && grid[rp.r * 9 + c] === 0) {
+                          depSpecs.push({ idx: rp.r * 9 + c, mask: bit });
+                        }
+                      }
+                      for (let r = 0; r < 9; r++) {
+                        if (r !== cp.r1 && r !== cp.r2 && grid[r * 9 + cp.c] === 0) {
+                          depSpecs.push({ idx: r * 9 + cp.c, mask: bit });
+                        }
+                      }
+                      onStep({
+                        statKey: "twoStringKite",
+                        tech: "2-String Kite",
+                        text: `【2-String Kite】第${rp.r + 1}行の ${formatCellPos(rIn)}・${formatCellPos(rOut)} と第${cp.c + 1}列の ${formatCellPos(cIn)}・${formatCellPos(cOut)} が${formatBoxName(bIn)}でつながっているため、${formatCellPos(rOut)}・${formatCellPos(cOut)} のどちらかに必ず ${d} が入り、両方から見えるマスから ${d} を除外できます。`,
+                        unitCells: Array.from(new Set(UNITS[rp.r].cells.concat(UNITS[9 + cp.c].cells, UNITS[18 + bIn].cells))),
+                        focusCells: [rIn, rOut, cIn, cOut],
+                        elimCells: elims.map((e) => e.idx),
+                        elims,
+                        depSpecs
+                      });
+                    }
+                    return "twoStringKite";
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 11. XYZ-Wing
+        for (let p = 0; p < 81; p++) {
+          if (grid[p] !== 0 || popcount(cands[p]) !== 3) continue;
+          const pMask = cands[p];
+          const pPeers = PEERS[p];
+          const wings = [];
+          for (let k = 0; k < pPeers.length; k++) {
+            const w = pPeers[k];
+            if (grid[w] === 0 && popcount(cands[w]) === 2 && (cands[w] & pMask) === cands[w]) {
+              wings.push(w);
+            }
+          }
+          for (let a = 0; a < wings.length; a++) {
+            const w1 = wings[a];
+            for (let b = a + 1; b < wings.length; b++) {
+              const w2 = wings[b];
+              if (cands[w1] === cands[w2]) continue;
+              const zBit = cands[w1] & cands[w2];
+              if (popcount(zBit) !== 1) continue;
+              const w1Set = PEER_SETS[w1];
+              const w2Set = PEER_SETS[w2];
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let k = 0; k < pPeers.length; k++) {
+                const idx = pPeers[k];
+                if (idx !== w1 && idx !== w2 && grid[idx] === 0 && w1Set.has(idx) && w2Set.has(idx) && (cands[idx] & zBit)) {
+                  cands[idx] &= ~zBit;
+                  if (!detail && cands[idx] === 0) return "contradiction";
+                  if (detail) elims.push({ idx, mask: zBit });
+                  changed = true;
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const pDs = maskToDigits(pMask);
+                  const zDigit = singleDigit(zBit);
+                  const commonPeers = pPeers.filter((idx) => idx !== w1 && idx !== w2 && w1Set.has(idx) && w2Set.has(idx));
+                  onStep({
+                    statKey: "xyzWing",
+                    tech: "XYZ-Wing",
+                    text: `【XYZ-Wing】${formatCellPos(p)}（候補 {${pDs.join(", ")}}）と ${formatCellPos(w1)}・${formatCellPos(w2)} の3マスのいずれかに必ず ${zDigit} が入るため、3マスすべてから見えるマスから ${zDigit} を除外できます。`,
+                    unitCells: Array.from(new Set(commonPeers.concat([p, w1, w2]))),
+                    focusCells: [p, w1, w2],
+                    elimCells: elims.map((e) => e.idx),
+                    elims,
+                    depSpecs: [
+                      { idx: p, mask: ALL_CANDS & ~pMask },
+                      { idx: w1, mask: ALL_CANDS & ~cands[w1] },
+                      { idx: w2, mask: ALL_CANDS & ~cands[w2] }
+                    ]
+                  });
+                }
+                return "xyzWing";
+              }
+            }
+          }
+        }
+
+        // 12. W-Wing
+        const biCells = [];
+        for (let i = 0; i < 81; i++) {
+          if (grid[i] === 0 && popcount(cands[i]) === 2) biCells.push(i);
+        }
+        if (biCells.length >= 2) {
+          // 各数字ごとに、ちょうど2箇所の強いリンクを持つユニットを事前収集
+          const strongLinks = Array.from({ length: 10 }, () => []);
+          for (let u = 0; u < UNITS.length; u++) {
+            const cells = UNITS[u].cells;
+            for (let d = 1; d <= 9; d++) {
+              const bit = 1 << (d - 1);
+              let l1 = -1, l2 = -1, count = 0;
+              for (let k = 0; k < 9; k++) {
+                const idx = cells[k];
+                if (grid[idx] === 0 && (cands[idx] & bit)) {
+                  if (count === 0) l1 = idx;
+                  else if (count === 1) l2 = idx;
+                  count++;
+                  if (count > 2) break;
+                }
+              }
+              if (count === 2) strongLinks[d].push({ unit: UNITS[u], l1, l2 });
+            }
+          }
+          for (let a = 0; a < biCells.length; a++) {
+            const c1 = biCells[a];
+            const mask = cands[c1];
+            const c1Peers = PEERS[c1];
+            const c1Set = PEER_SETS[c1];
+            for (let b = a + 1; b < biCells.length; b++) {
+              const c2 = biCells[b];
+              if (cands[c2] !== mask || c1Set.has(c2)) continue;
+              const c2Set = PEER_SETS[c2];
+              const ds = maskToDigits(mask);
+              for (let dir = 0; dir < 2; dir++) {
+                const linkDigit = ds[dir];
+                const elimDigit = ds[1 - dir];
+                const linkBit = 1 << (linkDigit - 1);
+                const elimBit = 1 << (elimDigit - 1);
+                let hasTarget = false;
+                for (let k = 0; k < c1Peers.length; k++) {
+                  const idx = c1Peers[k];
+                  if (grid[idx] === 0 && c2Set.has(idx) && (cands[idx] & elimBit)) {
+                    hasTarget = true;
+                    break;
+                  }
+                }
+                if (!hasTarget) continue;
+                const links = strongLinks[linkDigit];
+                for (let m = 0; m < links.length; m++) {
+                  const { unit, l1, l2 } = links[m];
+                  if (l1 === c1 || l1 === c2 || l2 === c1 || l2 === c2) continue;
+                  const connected = (c1Set.has(l1) && c2Set.has(l2)) || (c1Set.has(l2) && c2Set.has(l1));
+                  if (!connected) continue;
+                  const elims = detail ? [] : null;
+                  let changed = false;
+                  for (let k = 0; k < c1Peers.length; k++) {
+                    const idx = c1Peers[k];
+                    if (grid[idx] === 0 && c2Set.has(idx) && (cands[idx] & elimBit)) {
+                      cands[idx] &= ~elimBit;
+                      if (!detail && cands[idx] === 0) return "contradiction";
+                      if (detail) elims.push({ idx, mask: elimBit });
+                      changed = true;
+                    }
+                  }
+                  if (changed) {
+                    if (detail) {
+                      const inv = ALL_CANDS & ~mask;
+                      const depSpecs = [{ idx: c1, mask: inv }, { idx: c2, mask: inv }];
+                      for (let k = 0; k < 9; k++) {
+                        const idx = unit.cells[k];
+                        if (idx !== l1 && idx !== l2 && grid[idx] === 0) {
+                          depSpecs.push({ idx, mask: linkBit });
+                        }
+                      }
+                      const commonPeers = c1Peers.filter((idx) => c2Set.has(idx));
+                      onStep({
+                        statKey: "wWing",
+                        tech: "W-Wing",
+                        text: `【W-Wing】候補が同じ {${ds.join(", ")}} の ${formatCellPos(c1)}・${formatCellPos(c2)} が、${formatUnitName(unit)}の ${linkDigit} の候補（${formatCellPos(l1)}・${formatCellPos(l2)}）で結ばれているため、${formatCellPos(c1)}・${formatCellPos(c2)} のどちらかに必ず ${elimDigit} が入り、両方から見えるマスから ${elimDigit} を除外できます。`,
+                        unitCells: Array.from(new Set(unit.cells.concat(commonPeers, [c1, c2]))),
+                        focusCells: [c1, c2, l1, l2],
+                        elimCells: elims.map((e) => e.idx),
+                        elims,
+                        depSpecs
+                      });
+                    }
+                    return "wWing";
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 13. Swordfish（行ベース・列ベース）
+        for (let d = 1; d <= 9; d++) {
+          const bit = 1 << (d - 1);
+          const rowMasks = [];
+          for (let r = 0; r < 9; r++) {
+            let colMask = 0, count = 0;
+            for (let c = 0; c < 9; c++) {
+              const idx = r * 9 + c;
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                colMask |= 1 << c;
+                count++;
+              }
+            }
+            if (count === 2 || count === 3) rowMasks.push({ r, colMask });
+          }
+          for (let a = 0; a < rowMasks.length; a++) {
+            for (let b = a + 1; b < rowMasks.length; b++) {
+              const ab = rowMasks[a].colMask | rowMasks[b].colMask;
+              if (popcount(ab) > 3) continue;
+              for (let c = b + 1; c < rowMasks.length; c++) {
+                const unionCols = ab | rowMasks[c].colMask;
+                if (popcount(unionCols) !== 3) continue;
+                const r1 = rowMasks[a].r, r2 = rowMasks[b].r, r3 = rowMasks[c].r;
+                const cols = [];
+                for (let col = 0; col < 9; col++) if (unionCols & (1 << col)) cols.push(col);
+                const elims = detail ? [] : null;
+                let changed = false;
+                for (let r = 0; r < 9; r++) {
+                  if (r === r1 || r === r2 || r === r3) continue;
+                  for (let k = 0; k < 3; k++) {
+                    const idx = r * 9 + cols[k];
+                    if (grid[idx] === 0 && (cands[idx] & bit)) {
+                      cands[idx] &= ~bit;
+                      if (!detail && cands[idx] === 0) return "contradiction";
+                      if (detail) elims.push({ idx, mask: bit });
+                      changed = true;
+                    }
+                  }
+                }
+                if (changed) {
+                  if (detail) {
+                    const focusCells = [];
+                    const depSpecs = [];
+                    for (const row of [r1, r2, r3]) {
+                      for (let col = 0; col < 9; col++) {
+                        const idx = row * 9 + col;
+                        if (grid[idx] !== 0) continue;
+                        if (unionCols & (1 << col)) {
+                          if (cands[idx] & bit) focusCells.push(idx);
+                        } else {
+                          depSpecs.push({ idx, mask: bit });
+                        }
+                      }
+                    }
+                    onStep({
+                      statKey: "swordfish",
+                      tech: "Swordfish",
+                      text: `【Swordfish】第${r1 + 1}・${r2 + 1}・${r3 + 1}行で ${d} の候補が第${cols.map((col) => col + 1).join("・")}列の3列だけに収まるため、これら3列の他のマスから ${d} を除外できます。`,
+                      unitCells: Array.from(new Set(UNITS[r1].cells.concat(UNITS[r2].cells, UNITS[r3].cells, UNITS[9 + cols[0]].cells, UNITS[9 + cols[1]].cells, UNITS[9 + cols[2]].cells))),
+                      focusCells,
+                      elimCells: elims.map((e) => e.idx),
+                      elims,
+                      depSpecs
+                    });
+                  }
+                  return "swordfish";
+                }
+              }
+            }
+          }
+
+          const colMasks = [];
+          for (let c = 0; c < 9; c++) {
+            let rowMask = 0, count = 0;
+            for (let r = 0; r < 9; r++) {
+              const idx = r * 9 + c;
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                rowMask |= 1 << r;
+                count++;
+              }
+            }
+            if (count === 2 || count === 3) colMasks.push({ c, rowMask });
+          }
+          for (let a = 0; a < colMasks.length; a++) {
+            for (let b = a + 1; b < colMasks.length; b++) {
+              const ab = colMasks[a].rowMask | colMasks[b].rowMask;
+              if (popcount(ab) > 3) continue;
+              for (let c = b + 1; c < colMasks.length; c++) {
+                const unionRows = ab | colMasks[c].rowMask;
+                if (popcount(unionRows) !== 3) continue;
+                const c1 = colMasks[a].c, c2 = colMasks[b].c, c3 = colMasks[c].c;
+                const rows = [];
+                for (let row = 0; row < 9; row++) if (unionRows & (1 << row)) rows.push(row);
+                const elims = detail ? [] : null;
+                let changed = false;
+                for (let col = 0; col < 9; col++) {
+                  if (col === c1 || col === c2 || col === c3) continue;
+                  for (let k = 0; k < 3; k++) {
+                    const idx = rows[k] * 9 + col;
+                    if (grid[idx] === 0 && (cands[idx] & bit)) {
+                      cands[idx] &= ~bit;
+                      if (!detail && cands[idx] === 0) return "contradiction";
+                      if (detail) elims.push({ idx, mask: bit });
+                      changed = true;
+                    }
+                  }
+                }
+                if (changed) {
+                  if (detail) {
+                    const focusCells = [];
+                    const depSpecs = [];
+                    for (const col of [c1, c2, c3]) {
+                      for (let row = 0; row < 9; row++) {
+                        const idx = row * 9 + col;
+                        if (grid[idx] !== 0) continue;
+                        if (unionRows & (1 << row)) {
+                          if (cands[idx] & bit) focusCells.push(idx);
+                        } else {
+                          depSpecs.push({ idx, mask: bit });
+                        }
+                      }
+                    }
+                    onStep({
+                      statKey: "swordfish",
+                      tech: "Swordfish",
+                      text: `【Swordfish】第${c1 + 1}・${c2 + 1}・${c3 + 1}列で ${d} の候補が第${rows.map((row) => row + 1).join("・")}行の3行だけに収まるため、これら3行の他のマスから ${d} を除外できます。`,
+                      unitCells: Array.from(new Set(UNITS[9 + c1].cells.concat(UNITS[9 + c2].cells, UNITS[9 + c3].cells, UNITS[rows[0]].cells, UNITS[rows[1]].cells, UNITS[rows[2]].cells))),
+                      focusCells,
+                      elimCells: elims.map((e) => e.idx),
+                      elims,
+                      depSpecs
+                    });
+                  }
+                  return "swordfish";
+                }
+              }
+            }
+          }
+        }
+
+        return null;
+      }
+
       function stepHumanLogic(grid, cands, stats, nakedSingleOnly) {
         for (let i = 0; i < 81; i++) {
           if (grid[i] === 0 && popcount(cands[i]) === 1) {
@@ -1399,188 +2737,43 @@
           }
         }
 
-        for (let u = 0; u < UNITS.length; u++) {
-          const cells = UNITS[u].cells;
-          const pairCells = [];
-          for (let k = 0; k < 9; k++) {
-            const idx = cells[k];
-            if (grid[idx] === 0 && popcount(cands[idx]) === 2) {
-              pairCells.push(idx);
-            }
-          }
-          for (let a = 0; a < pairCells.length; a++) {
-            for (let b = a + 1; b < pairCells.length; b++) {
-              const mask = cands[pairCells[a]];
-              if (mask === cands[pairCells[b]]) {
-                let changed = false;
-                for (let k = 0; k < 9; k++) {
-                  const idx = cells[k];
-                  if (idx !== pairCells[a] && idx !== pairCells[b] && grid[idx] === 0) {
-                    if (cands[idx] & mask) {
-                      cands[idx] &= ~mask;
-                      if (cands[idx] === 0) return "contradiction";
-                      changed = true;
-                    }
-                  }
-                }
-                if (changed) {
-                  stats.nakedPair++;
-                  return "progress";
-                }
-              }
-            }
-          }
+        const elim = applyCandidateElimination(grid, cands, null);
+        if (elim === "contradiction") return "contradiction";
+        if (elim) {
+          stats[elim]++;
+          return "progress";
         }
-
-        for (let b = 0; b < 9; b++) {
-          const boxCells = UNITS[18 + b].cells;
-          for (let d = 1; d <= 9; d++) {
-            const bit = 1 << (d - 1);
-            let row = -1, col = -1;
-            let sameRow = true, sameCol = true;
-            let found = 0;
-            for (let k = 0; k < 9; k++) {
-              const idx = boxCells[k];
-              if (grid[idx] === 0 && (cands[idx] & bit)) {
-                const r = Math.floor(idx / 9);
-                const c = idx % 9;
-                if (row === -1) { row = r; col = c; }
-                else {
-                  if (r !== row) sameRow = false;
-                  if (c !== col) sameCol = false;
-                }
-                found++;
-              }
-            }
-            if (found >= 2 && sameRow) {
-              let changed = false;
-              const rowCells = UNITS[row].cells;
-              for (let k = 0; k < 9; k++) {
-                const idx = rowCells[k];
-                const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
-                if (idxBox !== b && grid[idx] === 0 && (cands[idx] & bit)) {
-                  cands[idx] &= ~bit;
-                  if (cands[idx] === 0) return "contradiction";
-                  changed = true;
-                }
-              }
-              if (changed) {
-                stats.pointing++;
-                return "progress";
-              }
-            }
-            if (found >= 2 && sameCol) {
-              let changed = false;
-              const colCells = UNITS[9 + col].cells;
-              for (let k = 0; k < 9; k++) {
-                const idx = colCells[k];
-                const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
-                if (idxBox !== b && grid[idx] === 0 && (cands[idx] & bit)) {
-                  cands[idx] &= ~bit;
-                  if (cands[idx] === 0) return "contradiction";
-                  changed = true;
-                }
-              }
-              if (changed) {
-                stats.pointing++;
-                return "progress";
-              }
-            }
-          }
-        }
-
-        for (let u = 0; u < 18; u++) {
-          const lineCells = UNITS[u].cells;
-          for (let d = 1; d <= 9; d++) {
-            const bit = 1 << (d - 1);
-            let box = -1;
-            let sameBox = true;
-            let found = 0;
-            for (let k = 0; k < 9; k++) {
-              const idx = lineCells[k];
-              if (grid[idx] === 0 && (cands[idx] & bit)) {
-                const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
-                if (box === -1) box = idxBox;
-                else if (box !== idxBox) sameBox = false;
-                found++;
-              }
-            }
-            if (found >= 2 && sameBox) {
-              let changed = false;
-              const boxCells = UNITS[18 + box].cells;
-              for (let k = 0; k < 9; k++) {
-                const idx = boxCells[k];
-                const onLine = u < 9 ? Math.floor(idx / 9) === u : (idx % 9) === (u - 9);
-                if (!onLine && grid[idx] === 0 && (cands[idx] & bit)) {
-                  cands[idx] &= ~bit;
-                  if (cands[idx] === 0) return "contradiction";
-                  changed = true;
-                }
-              }
-              if (changed) {
-                stats.boxLine++;
-                return "progress";
-              }
-            }
-          }
-        }
-
-        for (let u = 0; u < UNITS.length; u++) {
-          const cells = UNITS[u].cells;
-          const digitPositions = [];
-          for (let d = 1; d <= 9; d++) {
-            const bit = 1 << (d - 1);
-            const pos = [];
-            for (let k = 0; k < 9; k++) {
-              const idx = cells[k];
-              if (grid[idx] === 0 && (cands[idx] & bit)) pos.push(idx);
-            }
-            if (pos.length === 2) {
-              digitPositions.push({ d, bit, a: pos[0], b: pos[1] });
-            }
-          }
-          for (let i = 0; i < digitPositions.length; i++) {
-            for (let j = i + 1; j < digitPositions.length; j++) {
-              const p1 = digitPositions[i];
-              const p2 = digitPositions[j];
-              if (p1.a === p2.a && p1.b === p2.b) {
-                const keepMask = p1.bit | p2.bit;
-                let changed = false;
-                if ((cands[p1.a] & ~keepMask) !== 0) {
-                  cands[p1.a] = keepMask;
-                  changed = true;
-                }
-                if ((cands[p1.b] & ~keepMask) !== 0) {
-                  cands[p1.b] = keepMask;
-                  changed = true;
-                }
-                if (changed) {
-                  stats.hiddenPair++;
-                  return "progress";
-                }
-              }
-            }
-          }
-        }
-
         return "stuck";
       }
 
-      function evaluatePuzzle(flatPuzzle, deadline = Infinity) {
-        const init = initSolverState(flatPuzzle);
-        if (!init) return null;
-
-        const stats = {
+      function createStats() {
+        return {
           nakedSingle: 0,
           hiddenSingle: 0,
           nakedPair: 0,
           hiddenPair: 0,
           pointing: 0,
           boxLine: 0,
+          nakedTriple: 0,
+          hiddenTriple: 0,
+          xWing: 0,
+          xyWing: 0,
+          skyscraper: 0,
+          twoStringKite: 0,
+          xyzWing: 0,
+          wWing: 0,
+          swordfish: 0,
           guesses: 0,
           backtracks: 0,
           maxDepth: 0
         };
+      }
+
+      function evaluatePuzzle(flatPuzzle, deadline = Infinity) {
+        const init = initSolverState(flatPuzzle);
+        if (!init) return null;
+
+        const stats = createStats();
 
         function solveRecursive(grid, cands, depth) {
           while (true) {
@@ -1631,8 +2824,13 @@
         if (!solved) return null;
 
         const intermediateCount = stats.nakedPair + stats.hiddenPair + stats.pointing + stats.boxLine;
+        const advancedCount =
+          stats.nakedTriple + stats.hiddenTriple + stats.xWing + stats.xyWing +
+          stats.skyscraper + stats.twoStringKite + stats.xyzWing + stats.wWing + stats.swordfish;
         let grade = "simple";
         if (stats.guesses > 0 || stats.maxDepth > 0) {
+          grade = "expert";
+        } else if (advancedCount > 0) {
           grade = "hard";
         } else if (intermediateCount > 0) {
           grade = "medium";
@@ -1645,6 +2843,9 @@
           stats.hiddenSingle * 3 +
           (stats.pointing + stats.boxLine) * 12 +
           (stats.nakedPair + stats.hiddenPair) * 18 +
+          (stats.nakedTriple + stats.hiddenTriple) * 25 +
+          (stats.xWing + stats.xyWing + stats.skyscraper + stats.twoStringKite + stats.xyzWing + stats.wWing) * 35 +
+          stats.swordfish * 40 +
           stats.guesses * 30 +
           stats.maxDepth * 50 +
           stats.backtracks * 15;
@@ -1750,13 +2951,26 @@
         return count;
       }
 
+      function findLogicStuckCells(flatPuzzle) {
+        const init = initSolverState(flatPuzzle);
+        if (!init) return [];
+        const dummy = createStats();
+        while (stepHumanLogic(init.grid, init.cands, dummy, false) === "progress") {}
+        const stuck = [];
+        for (let i = 0; i < 81; i++) {
+          if (init.grid[i] === 0 && flatPuzzle[i] === 0) stuck.push(i);
+        }
+        return stuck;
+      }
+
       function generatePuzzleForLevel(targetLevel) {
         const startTime = performance.now();
         const timeLimitMs = 700;
+        const maxAttempts = targetLevel === "hard" || targetLevel === "expert" ? 200 : 80;
         let bestCandidate = null;
         let attempts = 0;
 
-        while (attempts < 80 && (performance.now() - startTime) < timeLimitMs) {
+        while (attempts < maxAttempts && (performance.now() - startTime) < timeLimitMs) {
           attempts++;
           const solution = generateSolvedBoard();
           const puzzle = solution.slice();
@@ -1795,8 +3009,25 @@
             }
           }
 
-          const evaluation = evaluatePuzzle(puzzle);
+          let evaluation = evaluatePuzzle(puzzle);
           if (!evaluation) continue;
+
+          // 上級（上級手筋あり・仮置きなし）を狙うとき、仮置きが必要になった盤面は
+          // 詰まりマスを1つだけ戻して仮置き不要な上級盤面にできるか試す
+          if (targetLevel === "hard" && evaluation.grade === "expert") {
+            const stuck = findLogicStuckCells(puzzle);
+            const limit = Math.min(12, stuck.length);
+            for (let k = 0; k < limit; k++) {
+              const cell = stuck[k];
+              puzzle[cell] = solution[cell];
+              const repaired = evaluatePuzzle(puzzle);
+              if (repaired && repaired.grade === "hard") {
+                evaluation = repaired;
+                break;
+              }
+              puzzle[cell] = 0;
+            }
+          }
 
           const holes = puzzle.filter((v) => v === 0).length;
           const candidate = {
@@ -1815,7 +3046,7 @@
           if (!bestCandidate) {
             bestCandidate = candidate;
           } else {
-            const rank = { simple: 0, easy: 1, medium: 2, hard: 3 };
+            const rank = { simple: 0, easy: 1, medium: 2, hard: 3, expert: 4 };
             const curDist = Math.abs(rank[evaluation.grade] - rank[targetLevel]);
             const bestDist = Math.abs(rank[bestCandidate.evaluation.grade] - rank[targetLevel]);
             if (curDist < bestDist || (curDist === bestDist && evaluation.score > bestCandidate.evaluation.score)) {
@@ -1864,6 +3095,9 @@
         hintExplanation: null
       };
 
+      const boardWrapEl = document.getElementById("boardWrap");
+      const coordColChips = Array.from(document.querySelectorAll("#coordCols .coord-chip"));
+      const coordRowChips = Array.from(document.querySelectorAll("#coordRows .coord-chip"));
       const boardEl = document.getElementById("board");
       const pauseOverlayEl = document.getElementById("pauseOverlay");
       const resumeOverlayBtn = document.getElementById("resumeOverlayBtn");
@@ -1878,6 +3112,10 @@
       const hintTechBadgeEl = document.getElementById("hintTechBadge");
       const hintExplainStepsEl = document.getElementById("hintExplainSteps");
       const hintExplainSummaryEl = document.getElementById("hintExplainSummary");
+      const hintExplainFooterEl = document.getElementById("hintExplainFooter");
+      const hintLegendEl = document.getElementById("hintLegend");
+      const hintConclusionBtn = document.getElementById("hintConclusionBtn");
+      const hintApplyBtn = document.getElementById("hintApplyBtn");
       const hintCloseBtn = document.getElementById("hintCloseBtn");
       const generateBtn = document.getElementById("generateBtn");
       const toggleAnswerBtn = document.getElementById("toggleAnswerBtn");
@@ -2210,8 +3448,8 @@
       }
 
       // ===== Undo（1手戻す） =====
-      function pushHistory() {
-        state.hintExplanation = null;
+      function pushHistory(preserveHint = false) {
+        if (!preserveHint) state.hintExplanation = null;
         state.history.push({
           userBoard: state.userBoard.slice(),
           memos: state.memos.slice(),
@@ -2621,7 +3859,7 @@
           showToast("その数字は同じ行・列・ブロックにすでにあります");
           return;
         }
-        pushHistory();
+        pushHistory(state.memoMode);
         state.checkErrors = false;
         let completedUnits = 0;
         if (state.memoMode) {
@@ -2667,7 +3905,7 @@
         if (!state.userBoard[idx]) {
           const masks = state.autoMemo ? state.autoMemoExcluded : state.memos;
           if (!masks[idx]) return;
-          pushHistory();
+          pushHistory(true);
           masks[idx] = 0;
         } else {
           pushHistory();
@@ -2679,34 +3917,6 @@
         state.checkErrors = false;
         saveProgress();
         renderBoard();
-      }
-
-      const BOX_NAMES = [
-        "左上", "上段中央", "右上",
-        "中段左", "中央", "中段右",
-        "左下", "下段中央", "右下"
-      ];
-
-      function formatCellPos(idx) {
-        return `${Math.floor(idx / 9) + 1}行${(idx % 9) + 1}列`;
-      }
-
-      function formatBoxName(boxIdx) {
-        return `${BOX_NAMES[boxIdx]}ブロック`;
-      }
-
-      function formatUnitName(unit) {
-        if (unit.type === "row") return `第${unit.index + 1}行`;
-        if (unit.type === "col") return `第${unit.index + 1}列`;
-        return formatBoxName(unit.index);
-      }
-
-      function maskToDigits(mask) {
-        const res = [];
-        for (let d = 1; d <= 9; d++) {
-          if (mask & (1 << (d - 1))) res.push(d);
-        }
-        return res;
       }
 
       function describeNakedSingle(idx, digit, hasPrepSteps) {
@@ -2722,6 +3932,15 @@
         return `同じ行・列・${formatBoxName(boxIdx)}に他の数字（${others.join("・")}）がすべてすでに入っているため、${pos}に入るのは ${digit} だけです。`;
       }
 
+      function describeNakedSinglePreview(idx, hasPrepSteps) {
+        const pos = formatCellPos(idx);
+        if (hasPrepSteps) {
+          return `上記の絞り込みにより、${pos}に入る候補が 1 つだけに決まります。`;
+        }
+        const boxIdx = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
+        return `同じ行・列・${formatBoxName(boxIdx)}に他の 8 つの数字がすでに入っているため、${pos}に入る数字は 1 つだけに決まります。`;
+      }
+
       function describeHiddenSingle(idx, digit, unit, hasPrepSteps) {
         const pos = formatCellPos(idx);
         const uName = formatUnitName(unit);
@@ -2729,6 +3948,33 @@
           return `上記の絞り込みにより、${uName}の中で ${digit} を入れられる空きマスは ${pos} だけになるため、${digit} に決まります。`;
         }
         return `${uName}の中で ${digit} を入れられる空きマスは ${pos} だけだからです（同じ範囲の他の空きマスは、交差する行・列・ブロックに ${digit} があります）。`;
+      }
+
+      function describeHiddenSinglePreview(idx, unit, hasPrepSteps) {
+        const pos = formatCellPos(idx);
+        const uName = formatUnitName(unit);
+        if (hasPrepSteps) {
+          return `上記の絞り込みにより、${uName}の中で入れられる空きマスが ${pos} だけになる数字があります。`;
+        }
+        return `${uName}の中で入れられる空きマスが ${pos} だけになる数字があります（同じ範囲の他の空きマスは、交差する行・列・ブロックにその数字があります）。`;
+      }
+
+      function collectHiddenSingleBlockers(board, unit, target, digit) {
+        const unitSet = new Set(unit.cells);
+        const blockers = new Set();
+        for (let k = 0; k < 9; k++) {
+          const idx = unit.cells[k];
+          if (idx === target || board[idx] !== 0) continue;
+          const peers = PEERS[idx];
+          for (let j = 0; j < peers.length; j++) {
+            const p = peers[j];
+            if (board[p] === digit && !unitSet.has(p)) {
+              blockers.add(p);
+              break;
+            }
+          }
+        }
+        return Array.from(blockers);
       }
 
       function formatHintTechnique(prepTechs, finalTech) {
@@ -2753,6 +3999,13 @@
               digit: d,
               technique: "裸のシングル",
               steps: [],
+              stepDetails: [],
+              finalHighlight: {
+                unitCells: PEERS[preferredIdx].slice(),
+                blockerCells: [],
+                target: preferredIdx
+              },
+              previewSummary: describeNakedSinglePreview(preferredIdx, false),
               summary: describeNakedSingle(preferredIdx, d, false)
             };
           }
@@ -2779,6 +4032,13 @@
                   digit: d,
                   technique: "隠れたシングル",
                   steps: [],
+                  stepDetails: [],
+                  finalHighlight: {
+                    unitCells: unit.cells.slice(),
+                    blockerCells: collectHiddenSingleBlockers(board, unit, preferredIdx, d),
+                    target: preferredIdx
+                  },
+                  previewSummary: describeHiddenSinglePreview(preferredIdx, unit, false),
                   summary: describeHiddenSingle(preferredIdx, d, unit, false)
                 };
               }
@@ -2786,7 +4046,7 @@
           }
         }
 
-        // 2. 盤面全体から論理ステップで次に決まる1マスを探索
+        // 2. 盤面全体から論理ステップで次に決まる1マスを探索（共通エンジンを使用）
         const baseCands = cands.slice();
         const elimBy = new Int16Array(81 * 9).fill(-1);
         const prepRecords = [];
@@ -2796,9 +4056,13 @@
             if (mask & (1 << (d - 1))) elimBy[base + (d - 1)] = stepId;
           }
         };
-        const addElimDep = (deps, idx, d) => {
-          const s = elimBy[idx * 9 + (d - 1)];
-          if (s >= 0) deps.add(s);
+        const addElimDepsFromMask = (deps, idx, mask) => {
+          const base = idx * 9;
+          for (let d = 1; d <= 9; d++) {
+            if ((mask & (1 << (d - 1))) === 0) continue;
+            const s = elimBy[base + (d - 1)];
+            if (s >= 0) deps.add(s);
+          }
         };
         const collectRequiredSteps = (roots) => {
           const needed = new Set();
@@ -2813,12 +4077,19 @@
           }
           const ordered = Array.from(needed).sort((a, b) => a - b);
           const steps = ordered.map((s) => prepRecords[s].text);
+          const stepDetails = ordered.map((s) => ({
+            tech: prepRecords[s].tech,
+            text: prepRecords[s].text,
+            unitCells: prepRecords[s].unitCells,
+            focusCells: prepRecords[s].focusCells,
+            elimCells: prepRecords[s].elimCells
+          }));
           const techs = [];
           for (const s of ordered) {
             const tech = prepRecords[s].tech;
             if (!techs.includes(tech)) techs.push(tech);
           }
-          return { steps, techs };
+          return { steps, stepDetails, techs };
         };
         // Candidate count strictly shrinks on every progressed iteration (<= 729 bits).
         while (true) {
@@ -2833,12 +4104,19 @@
               for (let o = 1; o <= 9; o++) {
                 if (o !== d && elimBy[i * 9 + (o - 1)] >= 0) roots.push(elimBy[i * 9 + (o - 1)]);
               }
-              const { steps, techs } = collectRequiredSteps(roots);
+              const { steps, stepDetails, techs } = collectRequiredSteps(roots);
               return {
                 target: i,
                 digit: d,
                 technique: formatHintTechnique(techs, "裸のシングル"),
                 steps,
+                stepDetails,
+                finalHighlight: {
+                  unitCells: PEERS[i].slice(),
+                  blockerCells: [],
+                  target: i
+                },
+                previewSummary: describeNakedSinglePreview(i, steps.length > 0),
                 summary: describeNakedSingle(i, d, steps.length > 0)
               };
             }
@@ -2872,255 +4150,44 @@
                     roots.push(elimBy[idx * 9 + (d - 1)]);
                   }
                 }
-                const { steps, techs } = collectRequiredSteps(roots);
+                const { steps, stepDetails, techs } = collectRequiredSteps(roots);
                 return {
                   target,
                   digit: d,
                   technique: formatHintTechnique(techs, "隠れたシングル"),
                   steps,
+                  stepDetails,
+                  finalHighlight: {
+                    unitCells: unit.cells.slice(),
+                    blockerCells: collectHiddenSingleBlockers(board, unit, target, d),
+                    target
+                  },
+                  previewSummary: describeHiddenSinglePreview(target, unit, steps.length > 0),
                   summary: describeHiddenSingle(target, d, unit, steps.length > 0)
                 };
               }
             }
           }
 
-          let progressed = false;
-
-          // 裸のペア
-          for (let u = 0; u < UNITS.length && !progressed; u++) {
-            const unit = UNITS[u];
-            const cells = unit.cells;
-            const pairCells = [];
-            for (let k = 0; k < 9; k++) {
-              const idx = cells[k];
-              if (grid[idx] === 0 && popcount(cands[idx]) === 2) {
-                pairCells.push(idx);
-              }
+          const elim = applyCandidateElimination(grid, cands, (info) => {
+            const stepId = prepRecords.length;
+            const deps = new Set();
+            for (let k = 0; k < info.depSpecs.length; k++) {
+              addElimDepsFromMask(deps, info.depSpecs[k].idx, info.depSpecs[k].mask);
             }
-            for (let a = 0; a < pairCells.length && !progressed; a++) {
-              for (let b = a + 1; b < pairCells.length && !progressed; b++) {
-                const mask = cands[pairCells[a]];
-                if (mask === cands[pairCells[b]]) {
-                  const stepId = prepRecords.length;
-                  let changed = false;
-                  for (let k = 0; k < 9; k++) {
-                    const idx = cells[k];
-                    if (idx !== pairCells[a] && idx !== pairCells[b] && grid[idx] === 0) {
-                      const removed = cands[idx] & mask;
-                      if (removed) {
-                        cands[idx] &= ~mask;
-                        recordElimMask(idx, removed, stepId);
-                        changed = true;
-                      }
-                    }
-                  }
-                  if (changed) {
-                    const deps = new Set();
-                    for (let d = 1; d <= 9; d++) {
-                      if (mask & (1 << (d - 1))) continue;
-                      addElimDep(deps, pairCells[a], d);
-                      addElimDep(deps, pairCells[b], d);
-                    }
-                    const ds = maskToDigits(mask);
-                    prepRecords.push({
-                      tech: "裸のペア",
-                      text: `【裸のペア】${formatUnitName(unit)}の ${formatCellPos(pairCells[a])}・${formatCellPos(pairCells[b])} はどちらも候補が {${ds.join(", ")}} のみなので、同じ範囲の他のマスから ${ds.join("・")} を除外できます。`,
-                      deps
-                    });
-                    progressed = true;
-                  }
-                }
-              }
+            for (let k = 0; k < info.elims.length; k++) {
+              recordElimMask(info.elims[k].idx, info.elims[k].mask, stepId);
             }
-          }
-          if (progressed) continue;
-
-          // ポインティング
-          for (let b = 0; b < 9 && !progressed; b++) {
-            const boxCells = UNITS[18 + b].cells;
-            for (let d = 1; d <= 9 && !progressed; d++) {
-              const bit = 1 << (d - 1);
-              let row = -1, col = -1;
-              let sameRow = true, sameCol = true;
-              let found = 0;
-              for (let k = 0; k < 9; k++) {
-                const idx = boxCells[k];
-                if (grid[idx] === 0 && (cands[idx] & bit)) {
-                  const r = Math.floor(idx / 9);
-                  const c = idx % 9;
-                  if (row === -1) { row = r; col = c; }
-                  else {
-                    if (r !== row) sameRow = false;
-                    if (c !== col) sameCol = false;
-                  }
-                  found++;
-                }
-              }
-              if (found >= 2 && sameRow) {
-                const stepId = prepRecords.length;
-                let changed = false;
-                const rowCells = UNITS[row].cells;
-                for (let k = 0; k < 9; k++) {
-                  const idx = rowCells[k];
-                  const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
-                  if (idxBox !== b && grid[idx] === 0 && (cands[idx] & bit)) {
-                    cands[idx] &= ~bit;
-                    elimBy[idx * 9 + (d - 1)] = stepId;
-                    changed = true;
-                  }
-                }
-                if (changed) {
-                  const deps = new Set();
-                  for (let k = 0; k < 9; k++) {
-                    const idx = boxCells[k];
-                    if (grid[idx] === 0 && Math.floor(idx / 9) !== row) addElimDep(deps, idx, d);
-                  }
-                  prepRecords.push({
-                    tech: "ポインティング",
-                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${row + 1}行に並んでいるため、第${row + 1}行の他のブロックのマスから ${d} を除外できます。`,
-                    deps
-                  });
-                  progressed = true;
-                }
-              }
-              if (!progressed && found >= 2 && sameCol) {
-                const stepId = prepRecords.length;
-                let changed = false;
-                const colCells = UNITS[9 + col].cells;
-                for (let k = 0; k < 9; k++) {
-                  const idx = colCells[k];
-                  const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
-                  if (idxBox !== b && grid[idx] === 0 && (cands[idx] & bit)) {
-                    cands[idx] &= ~bit;
-                    elimBy[idx * 9 + (d - 1)] = stepId;
-                    changed = true;
-                  }
-                }
-                if (changed) {
-                  const deps = new Set();
-                  for (let k = 0; k < 9; k++) {
-                    const idx = boxCells[k];
-                    if (grid[idx] === 0 && (idx % 9) !== col) addElimDep(deps, idx, d);
-                  }
-                  prepRecords.push({
-                    tech: "ポインティング",
-                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${col + 1}列に並んでいるため、第${col + 1}列の他のブロックのマスから ${d} を除外できます。`,
-                    deps
-                  });
-                  progressed = true;
-                }
-              }
-            }
-          }
-          if (progressed) continue;
-
-          // ボックス・ライン削減
-          for (let u = 0; u < 18 && !progressed; u++) {
-            const unit = UNITS[u];
-            const lineCells = unit.cells;
-            for (let d = 1; d <= 9 && !progressed; d++) {
-              const bit = 1 << (d - 1);
-              let box = -1;
-              let sameBox = true;
-              let found = 0;
-              for (let k = 0; k < 9; k++) {
-                const idx = lineCells[k];
-                if (grid[idx] === 0 && (cands[idx] & bit)) {
-                  const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
-                  if (box === -1) box = idxBox;
-                  else if (box !== idxBox) sameBox = false;
-                  found++;
-                }
-              }
-              if (found >= 2 && sameBox) {
-                const stepId = prepRecords.length;
-                let changed = false;
-                const boxCells = UNITS[18 + box].cells;
-                for (let k = 0; k < 9; k++) {
-                  const idx = boxCells[k];
-                  const onLine = u < 9 ? Math.floor(idx / 9) === u : (idx % 9) === (u - 9);
-                  if (!onLine && grid[idx] === 0 && (cands[idx] & bit)) {
-                    cands[idx] &= ~bit;
-                    elimBy[idx * 9 + (d - 1)] = stepId;
-                    changed = true;
-                  }
-                }
-                if (changed) {
-                  const deps = new Set();
-                  for (let k = 0; k < 9; k++) {
-                    const idx = lineCells[k];
-                    const idxBox = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
-                    if (grid[idx] === 0 && idxBox !== box) addElimDep(deps, idx, d);
-                  }
-                  prepRecords.push({
-                    tech: "ボックス・ライン削減",
-                    text: `【ボックス・ライン削減】${formatUnitName(unit)}で ${d} の候補が${formatBoxName(box)}内に限定されるため、${formatBoxName(box)}の他のマスから ${d} を除外できます。`,
-                    deps
-                  });
-                  progressed = true;
-                }
-              }
-            }
-          }
-          if (progressed) continue;
-
-          // 隠れたペア
-          for (let u = 0; u < UNITS.length && !progressed; u++) {
-            const unit = UNITS[u];
-            const cells = unit.cells;
-            const digitPositions = [];
-            for (let d = 1; d <= 9; d++) {
-              const bit = 1 << (d - 1);
-              const pos = [];
-              for (let k = 0; k < 9; k++) {
-                const idx = cells[k];
-                if (grid[idx] === 0 && (cands[idx] & bit)) pos.push(idx);
-              }
-              if (pos.length === 2) {
-                digitPositions.push({ d, bit, a: pos[0], b: pos[1] });
-              }
-            }
-            for (let i = 0; i < digitPositions.length && !progressed; i++) {
-              for (let j = i + 1; j < digitPositions.length && !progressed; j++) {
-                const p1 = digitPositions[i];
-                const p2 = digitPositions[j];
-                if (p1.a === p2.a && p1.b === p2.b) {
-                  const keepMask = p1.bit | p2.bit;
-                  const stepId = prepRecords.length;
-                  const removedA = cands[p1.a] & ~keepMask;
-                  const removedB = cands[p1.b] & ~keepMask;
-                  let changed = false;
-                  if (removedA) {
-                    cands[p1.a] = keepMask;
-                    recordElimMask(p1.a, removedA, stepId);
-                    changed = true;
-                  }
-                  if (removedB) {
-                    cands[p1.b] = keepMask;
-                    recordElimMask(p1.b, removedB, stepId);
-                    changed = true;
-                  }
-                  if (changed) {
-                    const deps = new Set();
-                    for (let k = 0; k < 9; k++) {
-                      const idx = cells[k];
-                      if (grid[idx] === 0 && idx !== p1.a && idx !== p1.b) {
-                        addElimDep(deps, idx, p1.d);
-                        addElimDep(deps, idx, p2.d);
-                      }
-                    }
-                    prepRecords.push({
-                      tech: "隠れたペア",
-                      text: `【隠れたペア】${formatUnitName(unit)}で ${p1.d}・${p2.d} が入るのは ${formatCellPos(p1.a)}・${formatCellPos(p1.b)} だけなので、この2マスから他の候補を除外できます。`,
-                      deps
-                    });
-                    progressed = true;
-                  }
-                }
-              }
-            }
-          }
-          if (!progressed) break;
+            prepRecords.push({
+              tech: info.tech,
+              text: info.text,
+              unitCells: info.unitCells,
+              focusCells: info.focusCells,
+              elimCells: info.elimCells,
+              deps
+            });
+          });
+          if (!elim) break;
         }
 
         // 3. このヒントで扱う手筋だけでは確定しない場合（仮置き・背理法）
@@ -3140,8 +4207,12 @@
         const correctDigit = state.solution[bestIdx];
         const allDigits = maskToDigits(baseCands[bestIdx]);
         const otherDigits = allDigits.filter((d) => d !== correctDigit);
+        const handledTechs = "裸のシングル、隠れたシングル、裸のペア、隠れたペア、ポインティング、ボックス・ライン削減、裸のトリプル、隠れたトリプル、X-Wing、XY-Wing、Skyscraper、2-String Kite、XYZ-Wing、W-Wing、Swordfish";
+        const previewSummary = allDigits.length > 1
+          ? `このヒントで扱う手筋（${handledTechs}）だけでは直接決まらない局面です。まずは候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）に注目して、仮置き（背理法）で絞り込んでみてください。`
+          : `他の候補を仮置きして矛盾を確かめると、${formatCellPos(bestIdx)}の数字を絞り込めます。`;
         const summary = otherDigits.length > 0
-          ? `このヒントで扱う手筋（裸のシングル、隠れたシングル、裸のペア、隠れたペア、ポインティング、ボックス・ライン削減）だけでは直接決まらない局面です。候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）で ${otherDigits.join(" や ")} を仮置きして進めると矛盾が生じるため、${correctDigit} に決まります。`
+          ? `このヒントで扱う手筋（${handledTechs}）だけでは直接決まらない局面です。候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）で ${otherDigits.join(" や ")} を仮置きして進めると矛盾が生じるため、${correctDigit} に決まります。`
           : `他の候補を仮置きすると矛盾が生じるため、${formatCellPos(bestIdx)}は ${correctDigit} に決まります。`;
 
         return {
@@ -3149,30 +4220,125 @@
           digit: correctDigit,
           technique: "仮置き（背理法）",
           steps: [],
+          stepDetails: [],
+          finalHighlight: {
+            unitCells: [],
+            blockerCells: [],
+            target: bestIdx
+          },
+          previewSummary,
           summary
         };
       }
 
-      function renderHintExplanation() {
+      function getActiveHintOverlay() {
+        const exp = state.hintExplanation;
+        if (!exp || state.showAnswer || state.paused) return null;
+        const unitSet = new Set();
+        const focusSet = new Set();
+        const elimSet = new Set();
+        const activeRows = new Set();
+        const activeCols = new Set();
+        if (exp.isWarning) {
+          if (typeof exp.wrongIdx === "number" && exp.wrongIdx >= 0) {
+            activeRows.add(Math.floor(exp.wrongIdx / 9));
+            activeCols.add(exp.wrongIdx % 9);
+          }
+          return { target: -1, unitSet, focusSet, elimSet, activeRows, activeCols };
+        }
+        const details = exp.stepDetails || [];
+        const finalHl = exp.finalHighlight || { unitCells: [], blockerCells: [], target: -1 };
+        const target = typeof finalHl.target === "number" ? finalHl.target : -1;
+        const stepIdx = typeof exp.activeStep === "number" ? exp.activeStep : -1;
+
+        if (stepIdx >= 0 && stepIdx < details.length) {
+          const step = details[stepIdx];
+          step.unitCells.forEach((i) => unitSet.add(i));
+          step.focusCells.forEach((i) => focusSet.add(i));
+          step.elimCells.forEach((i) => elimSet.add(i));
+          step.focusCells.forEach((i) => {
+            activeRows.add(Math.floor(i / 9));
+            activeCols.add(i % 9);
+          });
+        } else {
+          finalHl.unitCells.forEach((i) => unitSet.add(i));
+          if (exp.stage === "applied" && finalHl.blockerCells && finalHl.blockerCells.length > 0) {
+            finalHl.blockerCells.forEach((i) => focusSet.add(i));
+          } else if (details.length > 0) {
+            const lastStep = details[details.length - 1];
+            lastStep.focusCells.forEach((i) => focusSet.add(i));
+            lastStep.elimCells.forEach((i) => elimSet.add(i));
+          }
+          if (target >= 0) {
+            activeRows.add(Math.floor(target / 9));
+            activeCols.add(target % 9);
+          }
+        }
+        return { target, unitSet, focusSet, elimSet, activeRows, activeCols };
+      }
+
+      function renderHintExplanation(overlay) {
         const exp = state.hintExplanation;
         if (!exp || state.showAnswer || state.paused) {
           hintExplainBoxEl.classList.remove("visible", "warning");
+          hintExplainFooterEl.hidden = true;
           return;
         }
         hintExplainTitleEl.textContent = exp.title;
         hintTechBadgeEl.textContent = exp.technique;
         hintExplainStepsEl.innerHTML = "";
+        const details = exp.stepDetails || [];
+        const activeStep = typeof exp.activeStep === "number" ? exp.activeStep : -1;
         if (exp.steps && exp.steps.length > 0) {
           hintExplainStepsEl.style.display = "block";
-          exp.steps.forEach((stepText) => {
+          exp.steps.forEach((stepText, idx) => {
             const li = document.createElement("li");
-            li.textContent = stepText;
+            if (details[idx]) {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.className = "hint-step-btn" + (activeStep === idx ? " active" : "");
+              btn.setAttribute("aria-pressed", String(activeStep === idx));
+              btn.textContent = stepText;
+              btn.addEventListener("click", () => {
+                if (!state.hintExplanation) return;
+                state.hintExplanation.activeStep = state.hintExplanation.activeStep === idx ? -1 : idx;
+                renderBoard();
+              });
+              li.appendChild(btn);
+            } else {
+              li.textContent = stepText;
+            }
             hintExplainStepsEl.appendChild(li);
           });
         } else {
           hintExplainStepsEl.style.display = "none";
         }
         hintExplainSummaryEl.textContent = exp.summary;
+
+        // 凡例とアクションボタン（プレビュー中の「この1手を入れる」、ステップ確認中の「結論を見る」）
+        hintLegendEl.replaceChildren();
+        const isPreview = exp.stage === "preview";
+        const showConclusion = !exp.isWarning && activeStep >= 0;
+        if (overlay && !exp.isWarning) {
+          const items = [];
+          if (overlay.target >= 0) items.push(["target", "注目マス"]);
+          if (overlay.focusSet.size > 0) items.push(["focus", "根拠"]);
+          if (overlay.elimSet.size > 0) items.push(["elim", "除外"]);
+          if (overlay.unitSet.size > 0) items.push(["unit", "範囲"]);
+          items.forEach(([cls, text]) => {
+            const span = document.createElement("span");
+            span.className = "hint-legend-item";
+            const swatch = document.createElement("span");
+            swatch.className = "hint-legend-swatch " + cls;
+            span.append(swatch, document.createTextNode(text));
+            hintLegendEl.appendChild(span);
+          });
+        }
+        hintConclusionBtn.hidden = !showConclusion;
+        hintApplyBtn.hidden = !isPreview;
+        hintApplyBtn.disabled = !canEditBoard();
+        hintExplainFooterEl.hidden = hintLegendEl.childElementCount === 0 && hintConclusionBtn.hidden && hintApplyBtn.hidden;
+
         hintExplainBoxEl.classList.toggle("warning", Boolean(exp.isWarning));
         hintExplainBoxEl.classList.add("visible");
       }
@@ -3185,43 +4351,102 @@
         if (overflow > 0 && top > 0) window.scrollBy(0, Math.min(overflow + 8, top));
       }
 
-      function applyHint() {
-        if (!canEditBoard()) return;
-
-        // すでに間違いが入力されている場合は先に指摘する
-        let wrongIdx = -1;
+      function findWrongInputIdx() {
         if (
           state.selectedIdx >= 0 &&
           state.userBoard[state.selectedIdx] !== 0 &&
           state.userBoard[state.selectedIdx] !== state.solution[state.selectedIdx]
         ) {
-          wrongIdx = state.selectedIdx;
-        } else {
-          for (let i = 0; i < 81; i++) {
-            if (state.userBoard[i] !== 0 && state.userBoard[i] !== state.solution[i]) {
-              wrongIdx = i;
-              break;
-            }
+          return state.selectedIdx;
+        }
+        for (let i = 0; i < 81; i++) {
+          if (state.userBoard[i] !== 0 && state.userBoard[i] !== state.solution[i]) {
+            return i;
           }
         }
+        return -1;
+      }
 
+      function showWrongHintWarning(wrongIdx) {
+        state.selectedIdx = wrongIdx;
+        state.checkErrors = true;
+        state.hintExplanation = {
+          stage: "warning",
+          wrongIdx,
+          title: `${formatCellPos(wrongIdx)} の入力を確認してください`,
+          technique: "誤りの検出",
+          steps: [],
+          stepDetails: [],
+          finalHighlight: null,
+          activeStep: -1,
+          summary: `${formatCellPos(wrongIdx)} に入力されている ${state.userBoard[wrongIdx]} は正解と異なるため、この状態からは論理的に次のマスを決められません。先に修正または消去してからヒントを使ってください。`,
+          isWarning: true
+        };
+        renderBoard();
+        showToast(`${formatCellPos(wrongIdx)} に誤りがあります`);
+        revealHint();
+      }
+
+      function isHintPreviewActive() {
+        return Boolean(
+          state.hintExplanation &&
+          state.hintExplanation.stage === "preview" &&
+          state.hintExplanation.boardKey === state.userBoard.join("") &&
+          state.hintExplanation.pendingHint
+        );
+      }
+
+      function triggerHint() {
+        if (!canEditBoard()) return;
+        if (isHintPreviewActive()) {
+          applyHint();
+          return;
+        }
+
+        const wrongIdx = findWrongInputIdx();
         if (wrongIdx !== -1) {
-          state.selectedIdx = wrongIdx;
-          state.checkErrors = true;
-          state.hintExplanation = {
-            title: `${formatCellPos(wrongIdx)} の入力を確認してください`,
-            technique: "誤りの検出",
-            steps: [],
-            summary: `${formatCellPos(wrongIdx)} に入力されている ${state.userBoard[wrongIdx]} は正解と異なるため、この状態からは論理的に次のマスを決められません。先に修正または消去してからヒントを使ってください。`,
-            isWarning: true
-          };
-          renderBoard();
-          showToast(`${formatCellPos(wrongIdx)} に誤りがあります`);
-          revealHint();
+          showWrongHintWarning(wrongIdx);
           return;
         }
 
         const hint = findLogicalHint(state.userBoard, state.selectedIdx);
+        if (!hint) {
+          showToast("すでにすべてのマスが正解です！");
+          return;
+        }
+
+        const pos = formatCellPos(hint.target);
+        state.selectedIdx = hint.target;
+        state.hintExplanation = {
+          stage: "preview",
+          title: `ヒント：${pos} に注目`,
+          technique: hint.technique,
+          steps: hint.steps,
+          stepDetails: hint.stepDetails,
+          finalHighlight: hint.finalHighlight,
+          activeStep: -1,
+          summary: hint.previewSummary,
+          isWarning: false,
+          pendingHint: hint,
+          boardKey: state.userBoard.join("")
+        };
+        renderBoard();
+        showToast(`ヒント：${pos} に注目（${hint.technique}）`);
+        revealHint();
+      }
+
+      function applyHint() {
+        if (!canEditBoard()) return;
+
+        const wrongIdx = findWrongInputIdx();
+        if (wrongIdx !== -1) {
+          showWrongHintWarning(wrongIdx);
+          return;
+        }
+
+        const hint = isHintPreviewActive()
+          ? state.hintExplanation.pendingHint
+          : findLogicalHint(state.userBoard, state.selectedIdx);
         if (!hint) {
           showToast("すでにすべてのマスが正解です！");
           return;
@@ -3247,9 +4472,13 @@
 
         const pos = formatCellPos(target);
         state.hintExplanation = {
+          stage: "applied",
           title: `ヒント：${pos} に ${correctDigit}`,
           technique: hint.technique,
           steps: hint.steps,
+          stepDetails: hint.stepDetails,
+          finalHighlight: hint.finalHighlight,
+          activeStep: -1,
           summary: hint.summary,
           isWarning: false
         };
@@ -3339,10 +4568,16 @@
         const conflicts = !hasBoard || state.showAnswer ? new Set() : getConflictSet();
         const selectedVal = hasBoard && state.selectedIdx >= 0 ? state.userBoard[state.selectedIdx] : 0;
         const selectedPeers = hasBoard && state.selectedIdx >= 0 ? new Set(PEERS[state.selectedIdx]) : new Set();
+        const hintOverlay = hasBoard ? getActiveHintOverlay() : null;
 
         const memoCursor = state.memoMode && canEditBoard();
         boardEl.classList.toggle("paused-blur", state.paused);
         boardEl.classList.toggle("memo-mode", memoCursor);
+        boardWrapEl.classList.toggle("hint-coords", Boolean(hintOverlay));
+        for (let k = 0; k < 9; k++) {
+          coordColChips[k].classList.toggle("active", Boolean(hintOverlay && hintOverlay.activeCols.has(k)));
+          coordRowChips[k].classList.toggle("active", Boolean(hintOverlay && hintOverlay.activeRows.has(k)));
+        }
         pauseOverlayEl.classList.toggle("visible", state.paused);
 
         // クリアした瞬間を検出（読み込み直後の表示では演出しない）
@@ -3399,6 +4634,13 @@
               cell.classList.add("same-num");
             } else if (selectedPeers.has(i)) {
               cell.classList.add("peer");
+            }
+
+            if (hintOverlay) {
+              if (hintOverlay.unitSet.has(i)) cell.classList.add("hint-unit");
+              if (hintOverlay.elimSet.has(i)) cell.classList.add("hint-elim");
+              if (hintOverlay.focusSet.has(i)) cell.classList.add("hint-focus");
+              if (i === hintOverlay.target) cell.classList.add("hint-target");
             }
 
             if (conflicts.has(i)) {
@@ -3489,6 +4731,9 @@
         memoToggleBtn.disabled = boardLocked;
         autoMemoToggleBtn.disabled = boardLocked;
         eraseBtn.disabled = boardLocked;
+        const previewActive = isHintPreviewActive() && !boardLocked;
+        hintBtn.textContent = previewActive ? "この1手を入れる" : "1手ヒント";
+        hintBtn.classList.toggle("active-hint", previewActive);
         hintBtn.disabled = boardLocked;
         checkBtn.disabled = controlsLocked;
 
@@ -3507,7 +4752,7 @@
 
         syncDifficultyButtons();
         renderNumpadCounts();
-        renderHintExplanation();
+        renderHintExplanation(hintOverlay);
       }
 
       let generating = false;
@@ -3876,10 +5121,16 @@
       autoMemoToggleBtn.addEventListener("click", toggleAutoMemo);
 
       eraseBtn.addEventListener("click", eraseSelectedCell);
-      hintBtn.addEventListener("click", applyHint);
+      hintBtn.addEventListener("click", triggerHint);
+      hintApplyBtn.addEventListener("click", applyHint);
+      hintConclusionBtn.addEventListener("click", () => {
+        if (!state.hintExplanation) return;
+        state.hintExplanation.activeStep = -1;
+        renderBoard();
+      });
       hintCloseBtn.addEventListener("click", () => {
         state.hintExplanation = null;
-        renderHintExplanation();
+        renderBoard();
       });
       checkBtn.addEventListener("click", runAnswerCheck);
 
@@ -3902,6 +5153,12 @@
           return;
         }
         if (e.ctrlKey || e.metaKey || e.altKey || state.paused) return;
+        if (e.key === "Escape" && state.hintExplanation) {
+          e.preventDefault();
+          state.hintExplanation = null;
+          renderBoard();
+          return;
+        }
         if (/^[1-9]$/.test(e.key)) {
           e.preventDefault();
           inputNumber(Number(e.key));

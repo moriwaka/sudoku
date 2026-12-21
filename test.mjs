@@ -269,18 +269,20 @@ try {
   })()`),true);
   console.log('reload, undo, memo, keyboard, narrow layout OK');
   await run('window.confirm=()=>true;window.Worker=class extends Worker {postMessage(x){window.workerUsed=true;super.postMessage(x)}}');
-  for(const level of ['easy','medium','hard','simple']){
+  for(const level of ['easy','medium','hard','expert','simple']){
     await run('game.requestNewPuzzle("'+level+'")');
     assert.equal(await run('game.state.level'),level);
     assert.equal(await run('game.state.evaluation.grade'),level);
+    if (level === 'hard') assert.equal(await run('game.state.evaluation.stats.guesses === 0 && (game.state.evaluation.stats.nakedTriple + game.state.evaluation.stats.hiddenTriple + game.state.evaluation.stats.xWing + game.state.evaluation.stats.xyWing + game.state.evaluation.stats.skyscraper + game.state.evaluation.stats.twoStringKite + game.state.evaluation.stats.xyzWing + game.state.evaluation.stats.wWing + game.state.evaluation.stats.swordfish) > 0'), true);
+    if (level === 'expert') assert.equal(await run('game.state.evaluation.stats.guesses > 0'), true);
     assert.deepEqual(await run(`Array.from(document.querySelectorAll('.diff-btn[aria-pressed="true"]'), b=>b.dataset.level)`),[level]);
     const holes=await run("game.state.puzzle.filter(v=>!v).length");
-    assert.ok(holes <= ({simple:42,easy:48,medium:64,hard:64})[level]);
+    assert.ok(holes <= ({simple:42,easy:48,medium:64,hard:64,expert:64})[level]);
     assert.equal(await run('game.countSolutions(game.state.puzzle,2)'),1);
     console.log(level,'OK');
   }
   assert.equal(await run('window.workerUsed'),true);
-  await run('window.leaving=true;history.go(-4)'); await ready();
+  await run('window.leaving=true;history.go(-5)'); await ready();
   assert.equal(await run('game.state.userBoard.join("")'),board);
   console.log('history OK');
   await send('Page.enable');
@@ -660,7 +662,96 @@ try {
   const chainHint = await run(`game.findLogicalHint('645183002912574683378962001001237060520600017060051200000705026056020004200016000'.split('').map(Number), -1)`);
   assert.equal(chainHint.technique, 'ポインティング、裸のペア → 裸のシングル');
   assert.equal(chainHint.steps.length, 4);
+  assert.equal(chainHint.stepDetails.length, 4);
   console.log('hint technique labels OK');
+
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true});
+  assert.equal(await run(`(async () => {
+    const s = game.state;
+    const savedBoard = s.userBoard.join('');
+    const beforeHints = s.hintsUsed;
+    hintBtn.click();
+    if (s.userBoard.join('') !== savedBoard || s.hintsUsed !== beforeHints) throw Error('preview mutated board');
+    if (s.hintExplanation?.stage !== 'preview' || hintBtn.textContent !== 'この1手を入れる' || hintApplyBtn.hidden) throw Error('preview ui');
+    if (!boardWrap.classList.contains('hint-coords') || board.querySelectorAll('.hint-target').length !== 1) throw Error('preview highlight');
+    if (document.documentElement.scrollWidth > 320) throw Error('coord overflow');
+    const chips = [...document.querySelectorAll('.coord-chip')];
+    if (chips.some(c => { const r = c.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.top < 0; })) throw Error('coord clipped');
+    if (numpad.getBoundingClientRect().bottom > innerHeight || board.getBoundingClientRect().top < 0 ||
+        hintExplainBox.getBoundingClientRect().bottom > innerHeight) throw Error('preview layout');
+    memoToggleBtn.click();
+    game.inputNumber(s.solution[s.selectedIdx]);
+    if (s.hintExplanation?.stage !== 'preview') throw Error('memo cleared preview');
+    game.inputNumber(s.solution[s.selectedIdx]);
+    memoToggleBtn.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    if (s.hintExplanation || boardWrap.classList.contains('hint-coords') || hintBtn.textContent !== '1手ヒント') throw Error('esc close');
+    hintBtn.click();
+    hintApplyBtn.click();
+    if (s.hintsUsed !== beforeHints + 1 || s.hintExplanation?.stage !== 'applied' || !hintApplyBtn.hidden || hintBtn.textContent !== '1手ヒント') throw Error('apply stage');
+    if (!boardWrap.classList.contains('hint-coords')) throw Error('applied highlight missing');
+    pauseBtn.click();
+    if (boardWrap.classList.contains('hint-coords') || board.querySelector('.hint-target')) throw Error('pause hid highlight');
+    resumeOverlayBtn.click();
+    game.undoLastMove();
+    // 複数ステップのヒントでステップ切替ハイライトと結論ボタンを検証
+    const prev = { puzzle: s.puzzle, solution: s.solution, userBoard: s.userBoard, memos: s.memos, hintMask: s.hintMask, selectedIdx: s.selectedIdx, hintExplanation: s.hintExplanation };
+    try {
+      const chainBoard = '645183002912574683378962001001237060520600017060051200000705026056020004200016000'.split('').map(Number);
+      const ev = await game.validateAsync(chainBoard);
+      s.puzzle = chainBoard.slice();
+      s.userBoard = chainBoard.slice();
+      s.solution = ev.solution;
+      s.memos = Array(81).fill(0);
+      s.hintMask = Array(81).fill(false);
+      s.selectedIdx = chainBoard.indexOf(0);
+      s.hintExplanation = null;
+      game.renderBoard();
+      hintBtn.click();
+      const stepBtns = [...hintExplainSteps.querySelectorAll('.hint-step-btn')];
+      if (stepBtns.length !== 4 || !hintConclusionBtn.hidden) throw Error('step buttons');
+      stepBtns[0].click();
+      if (s.hintExplanation.activeStep !== 0 || hintConclusionBtn.hidden ||
+          !board.querySelector('.hint-focus') || !board.querySelector('.hint-elim')) throw Error('step highlight');
+      hintConclusionBtn.click();
+      if (s.hintExplanation.activeStep !== -1 || !hintConclusionBtn.hidden) throw Error('conclusion reset');
+    } finally {
+      Object.assign(s, prev);
+      game.renderBoard();
+    }
+    return true;
+  })()`), true);
+  console.log('two-stage hint, board highlights, coords and step switching OK');
+
+  const advCases = [
+    ['裸のトリプル', 'nakedTriple', 'hard', '968010250002598600051062090803900506090046030600835902080603120006000380030080467'],
+    ['隠れたトリプル', 'hiddenTriple', 'expert', '640175023070628040200493670024501000167349080000702104050907006030856000706204050'],
+    ['X-Wing', 'xWing', 'hard', '005602010302509046760003052506107294000925060920006075100264587600351429254798631'],
+    ['XY-Wing', 'xyWing', 'hard', '005672010302509746760003052506107294007925060920006075100264587678351429254798631'],
+    ['Skyscraper', 'skyscraper', 'expert', '308700006700240803020300071087460300060903740030027600870602034003074060600030107'],
+    ['2-String Kite', 'twoStringKite', 'expert', '287540096405679820060280400000100002000020000620007500006352784043700209072004630'],
+    ['XYZ-Wing', 'xyzWing', 'hard', '128050940745000018369184725684519237937628451251473000572001064816040500493065102'],
+    ['W-Wing', 'wWing', 'hard', '450003162062004003030026040843217600275869314691435728314098206926301480587642931'],
+    ['Swordfish', 'swordfish', 'hard', '384250910761938524090401003010500098000192050950780001120605009609820105040319672']
+  ];
+  for (const [techLabel, statKey, expectedGrade, str] of advCases) {
+    assert.equal(await run(`(async () => {
+      const board = '${str}'.split('').map(Number);
+      const ev = await game.validateAsync(board);
+      if (!ev || ev.grade !== '${expectedGrade}' || ev.stats.${statKey} <= 0) throw Error('eval ${statKey} ' + ev?.grade);
+      const hint = game.findLogicalHint(board, -1);
+      if (!hint) throw Error('missing hint ${statKey}');
+      if (hint.digit !== ev.solution[hint.target]) throw Error('hint digit mismatch');
+      const detail = hint.stepDetails.find(d => d.tech === '${techLabel}');
+      if (!detail || !detail.focusCells.length || !detail.elimCells.length || !detail.unitCells.length) throw Error('step detail ${statKey}');
+      if (!hint.steps.some(s => s.startsWith('【${techLabel}】'))) throw Error('step text ${statKey}');
+      const uniqueTechs = [...new Set(hint.stepDetails.map(d => d.tech))];
+      if (uniqueTechs.length <= 2 && !hint.technique.includes('${techLabel}')) throw Error('hint tech ' + hint.technique);
+      if (!hint.previewSummary || !hint.summary.includes(String(hint.digit))) throw Error('summaries');
+      return true;
+    })()`), true);
+  }
+  console.log('advanced techniques (triples, X-Wing, XY/XYZ/W-Wing, Skyscraper, 2-String Kite, Swordfish) OK');
 
   assert.equal(await run(`(() => {
     const s = game.state;
