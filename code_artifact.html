@@ -1724,7 +1724,7 @@
                   onStep({
                     statKey: "pointing",
                     tech: "ポインティング",
-                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${row + 1}行に並んでいるため、第${row + 1}行の他のブロックのマスから ${d} を除外できます。`,
+                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${row + 1}行だけに並んでいるため、第${row + 1}行の他のブロックのマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(boxCells.concat(rowCells))),
                     focusCells,
                     elimCells: elims.map((e) => e.idx),
@@ -1762,7 +1762,7 @@
                   onStep({
                     statKey: "pointing",
                     tech: "ポインティング",
-                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${col + 1}列に並んでいるため、第${col + 1}列の他のブロックのマスから ${d} を除外できます。`,
+                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${col + 1}列だけに並んでいるため、第${col + 1}列の他のブロックのマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(boxCells.concat(colCells))),
                     focusCells,
                     elimCells: elims.map((e) => e.idx),
@@ -1822,7 +1822,7 @@
                   onStep({
                     statKey: "boxLine",
                     tech: "ボックス・ライン削減",
-                    text: `【ボックス・ライン削減】${formatUnitName(unit)}で ${d} の候補が${formatBoxName(box)}内に限定されるため、${formatBoxName(box)}の他のマスから ${d} を除外できます。`,
+                    text: `【ボックス・ライン削減】${formatUnitName(unit)}で ${d} の候補が${formatBoxName(box)}内だけにあるため、${formatBoxName(box)}の他のマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(lineCells.concat(boxCells))),
                     focusCells,
                     elimCells: elims.map((e) => e.idx),
@@ -2176,12 +2176,14 @@
               if (changed) {
                 if (detail) {
                   const pDs = maskToDigits(pMask);
+                  const w1Ds = maskToDigits(cands[w1]);
+                  const w2Ds = maskToDigits(cands[w2]);
                   const zDigit = singleDigit(z1);
                   const commonPeers = w1Peers.filter((idx) => idx !== p && w2Set.has(idx));
                   onStep({
                     statKey: "xyWing",
                     tech: "XY-Wing",
-                    text: `【XY-Wing】${formatCellPos(p)}（候補 {${pDs.join(", ")}}）を軸に ${formatCellPos(w1)}・${formatCellPos(w2)} のどちらかに必ず ${zDigit} が入るため、両方から見えるマスから ${zDigit} を除外できます。`,
+                    text: `【XY-Wing】${formatCellPos(p)}（候補 {${pDs.join(", ")}} のみ）を軸に、${formatCellPos(w1)}（{${w1Ds.join(", ")}} のみ）・${formatCellPos(w2)}（{${w2Ds.join(", ")}} のみ）のどちらかに必ず ${zDigit} が入るため、両方から見えるマスから ${zDigit} を除外できます。`,
                     unitCells: Array.from(new Set(commonPeers.concat([p, w1, w2]))),
                     focusCells: [p, w1, w2],
                     elimCells: elims.map((e) => e.idx),
@@ -2386,7 +2388,7 @@
                       onStep({
                         statKey: "twoStringKite",
                         tech: "2-String Kite",
-                        text: `【2-String Kite】第${rp.r + 1}行の ${formatCellPos(rIn)}・${formatCellPos(rOut)} と第${cp.c + 1}列の ${formatCellPos(cIn)}・${formatCellPos(cOut)} が${formatBoxName(bIn)}でつながっているため、${formatCellPos(rOut)}・${formatCellPos(cOut)} のどちらかに必ず ${d} が入り、両方から見えるマスから ${d} を除外できます。`,
+                        text: `【2-String Kite】第${rp.r + 1}行で ${d} の候補が ${formatCellPos(rIn)}・${formatCellPos(rOut)} の2マスだけ、第${cp.c + 1}列で ${formatCellPos(cIn)}・${formatCellPos(cOut)} の2マスだけで、${formatCellPos(rIn)} と ${formatCellPos(cIn)} が同じ${formatBoxName(bIn)}にあるため、${formatCellPos(rOut)}・${formatCellPos(cOut)} のどちらかに必ず ${d} が入り、両方から見えるマスから ${d} を除外できます。`,
                         unitCells: Array.from(new Set(UNITS[rp.r].cells.concat(UNITS[9 + cp.c].cells, UNITS[18 + bIn].cells))),
                         focusCells: [rIn, rOut, cIn, cOut],
                         elimCells: elims.map((e) => e.idx),
@@ -2437,12 +2439,14 @@
               if (changed) {
                 if (detail) {
                   const pDs = maskToDigits(pMask);
+                  const w1Ds = maskToDigits(cands[w1]);
+                  const w2Ds = maskToDigits(cands[w2]);
                   const zDigit = singleDigit(zBit);
                   const commonPeers = pPeers.filter((idx) => idx !== w1 && idx !== w2 && w1Set.has(idx) && w2Set.has(idx));
                   onStep({
                     statKey: "xyzWing",
                     tech: "XYZ-Wing",
-                    text: `【XYZ-Wing】${formatCellPos(p)}（候補 {${pDs.join(", ")}}）と ${formatCellPos(w1)}・${formatCellPos(w2)} の3マスのいずれかに必ず ${zDigit} が入るため、3マスすべてから見えるマスから ${zDigit} を除外できます。`,
+                    text: `【XYZ-Wing】${formatCellPos(p)}（候補 {${pDs.join(", ")}} のみ）・${formatCellPos(w1)}（{${w1Ds.join(", ")}} のみ）・${formatCellPos(w2)}（{${w2Ds.join(", ")}} のみ）の3マスのいずれかに必ず ${zDigit} が入るため、3マスすべてから見えるマスから ${zDigit} を除外できます。`,
                     unitCells: Array.from(new Set(commonPeers.concat([p, w1, w2]))),
                     focusCells: [p, w1, w2],
                     elimCells: elims.map((e) => e.idx),
@@ -2540,7 +2544,7 @@
                       onStep({
                         statKey: "wWing",
                         tech: "W-Wing",
-                        text: `【W-Wing】候補が同じ {${ds.join(", ")}} の ${formatCellPos(c1)}・${formatCellPos(c2)} が、${formatUnitName(unit)}の ${linkDigit} の候補（${formatCellPos(l1)}・${formatCellPos(l2)}）で結ばれているため、${formatCellPos(c1)}・${formatCellPos(c2)} のどちらかに必ず ${elimDigit} が入り、両方から見えるマスから ${elimDigit} を除外できます。`,
+                        text: `【W-Wing】候補が {${ds.join(", ")}} だけの ${formatCellPos(c1)}・${formatCellPos(c2)} があり、${formatUnitName(unit)}で ${linkDigit} の候補は ${formatCellPos(l1)}・${formatCellPos(l2)} の2マスだけなので、${formatCellPos(c1)}・${formatCellPos(c2)} のどちらかに必ず ${elimDigit} が入り、両方から見えるマスから ${elimDigit} を除外できます。`,
                         unitCells: Array.from(new Set(unit.cells.concat(commonPeers, [c1, c2]))),
                         focusCells: [c1, c2, l1, l2],
                         elimCells: elims.map((e) => e.idx),
