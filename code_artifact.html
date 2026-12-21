@@ -717,6 +717,16 @@
       animation: select-in 0.22s var(--ease-spring) both;
     }
 
+    .board.memo-mode .cell.selected:not(.conflict) {
+      background: var(--amber-bg);
+    }
+
+    .board.memo-mode .cell.selected::after,
+    .board.memo-mode .cell:focus-visible::after {
+      border-color: var(--amber-text);
+      border-style: dashed;
+    }
+
     @keyframes select-in {
       from { transform: scale(0.7); opacity: 0; }
       to { transform: none; opacity: 1; }
@@ -3330,7 +3340,9 @@
         const selectedVal = hasBoard && state.selectedIdx >= 0 ? state.userBoard[state.selectedIdx] : 0;
         const selectedPeers = hasBoard && state.selectedIdx >= 0 ? new Set(PEERS[state.selectedIdx]) : new Set();
 
+        const memoCursor = state.memoMode && canEditBoard();
         boardEl.classList.toggle("paused-blur", state.paused);
+        boardEl.classList.toggle("memo-mode", memoCursor);
         pauseOverlayEl.classList.toggle("visible", state.paused);
 
         // クリアした瞬間を検出（読み込み直後の表示では演出しない）
@@ -3455,7 +3467,7 @@
         autoMemoToggleBtn.textContent = state.autoMemo ? "自動メモ：ON" : "自動メモ：OFF";
         autoMemoToggleBtn.classList.toggle("active-auto", state.autoMemo);
         autoMemoToggleBtn.setAttribute("aria-pressed", String(state.autoMemo));
-        modeHelp.hidden = !state.memoMode || !canEditBoard();
+        modeHelp.hidden = !memoCursor;
         const help = modeHelp.hidden ? "" : state.autoMemo ?
           "数字を押すと候補を除外・復元します" : "数字を押すとメモを追加・削除します";
         if (modeHelp.textContent !== help) modeHelp.textContent = help;

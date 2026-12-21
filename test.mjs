@@ -112,10 +112,17 @@ try {
         return [r.left,r.top,r.width,r.height];
       });
       const normal=measure();
+      const selected=board.querySelector('.cell.selected');
+      const normalBorder=getComputedStyle(selected,'::after').borderTopColor;
       memoToggleBtn.click();
       const memo=measure();
+      const memoAfter=getComputedStyle(selected,'::after');
+      if (!board.classList.contains('memo-mode') || memoAfter.borderTopColor===normalBorder ||
+          memoAfter.borderTopStyle!=='dashed') throw Error('missing memo cursor style');
       if (!modeHelp.offsetHeight) throw Error('missing memo instructions');
       document.dispatchEvent(new KeyboardEvent('keydown',{key:'m'}));
+      if (board.classList.contains('memo-mode') ||
+          getComputedStyle(selected,'::after').borderTopColor!==normalBorder) throw Error('memo cursor did not reset');
       return [normal,memo,measure()];
     })()`);
     assert.deepEqual(positions[1],positions[0],width+'px memo on');
