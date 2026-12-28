@@ -695,7 +695,7 @@ try {
     resumeOverlayBtn.click();
     game.undoLastMove();
     // 複数ステップのヒントでステップ切替ハイライトと結論ボタンを検証
-    const prev = { puzzle: s.puzzle, solution: s.solution, userBoard: s.userBoard, memos: s.memos, hintMask: s.hintMask, selectedIdx: s.selectedIdx, hintExplanation: s.hintExplanation };
+    const prev = { puzzle: s.puzzle, solution: s.solution, userBoard: s.userBoard, memos: s.memos, autoMemo: s.autoMemo, autoMemoExcluded: s.autoMemoExcluded, hintMask: s.hintMask, selectedIdx: s.selectedIdx, hintExplanation: s.hintExplanation };
     try {
       const chainBoard = '645183002912574683378962001001237060520600017060051200000705026056020004200016000'.split('').map(Number);
       const ev = await game.validateAsync(chainBoard);
@@ -703,6 +703,8 @@ try {
       s.userBoard = chainBoard.slice();
       s.solution = ev.solution;
       s.memos = Array(81).fill(0);
+      s.autoMemo = false;
+      s.autoMemoExcluded = Array(81).fill(0);
       s.hintMask = Array(81).fill(false);
       s.selectedIdx = chainBoard.indexOf(0);
       s.hintExplanation = null;
@@ -715,6 +717,59 @@ try {
           !board.querySelector('.hint-focus') || !board.querySelector('.hint-elim')) throw Error('step highlight');
       hintConclusionBtn.click();
       if (s.hintExplanation.activeStep !== -1 || !hintConclusionBtn.hidden) throw Error('conclusion reset');
+
+      // メモで既に解消している消去ステップは非表示になることを検証
+      const fullHint = s.hintExplanation.pendingHint;
+      // 1) 手動メモ：結論マスに正解候補のみ記入済みなら前提ステップをすべて省略
+      s.hintExplanation = null;
+      s.memos = Array(81).fill(0);
+      s.memos[fullHint.target] = 1 << (fullHint.digit - 1);
+      hintBtn.click();
+      if (s.hintExplanation.steps.length !== 0 || s.hintExplanation.technique !== '裸のシングル' ||
+          !s.hintExplanation.summary.includes('現在のメモでは')) throw Error('manual memo resolved all');
+      // 2) 手動メモ：未解消の候補がメモに残っていれば前提ステップを表示
+      s.hintExplanation = null;
+      s.memos = Array(81).fill(0);
+      s.memos[fullHint.target] = 0x1ff;
+      hintBtn.click();
+      if (s.hintExplanation.steps.length !== 4) throw Error('manual memo unresolved');
+      // 3) 自動メモ：一部ステップの消去対象を除外済みならそのステップだけ省略
+      s.hintExplanation = null;
+      s.memos = Array(81).fill(0);
+      s.autoMemo = true;
+      s.autoMemoExcluded = Array(81).fill(0);
+      for (const idx of fullHint.stepDetails[0].elimCells) s.autoMemoExcluded[idx] = 0x1ff;
+      hintBtn.click();
+      if (s.hintExplanation.steps.length >= 4 || s.hintExplanation.steps.includes(fullHint.steps[0])) throw Error('auto memo partial skip');
+      // 4) 自動メモ：複数消去マスのうち一部だけ除外済みなら elimCells から解消済みマスを除外
+      const multiStep = fullHint.stepDetails.find(d => d.elimCells.length >= 2);
+      if (multiStep) {
+        s.hintExplanation = null;
+        s.autoMemoExcluded = Array(81).fill(0);
+        const resolvedCell = multiStep.elimCells[0];
+        s.autoMemoExcluded[resolvedCell] = 0x1ff;
+        hintBtn.click();
+        const shown = s.hintExplanation.stepDetails.find(d => d.text === multiStep.text);
+        if (shown && shown.elimCells.includes(resolvedCell)) throw Error('resolved cell still highlighted');
+      }
+      // 5) 隠れたシングルでもメモ解消時に前提ステップが省略されることを検証
+      const prunedBoard = '000304007020709430473050109001000950302590001050000200005070090034900060600205010'.split('').map(Number);
+      const ev2 = await game.validateAsync(prunedBoard);
+      s.puzzle = prunedBoard.slice();
+      s.userBoard = prunedBoard.slice();
+      s.solution = ev2.solution;
+      s.memos = Array(81).fill(0);
+      s.autoMemo = true;
+      s.autoMemoExcluded = Array(81).fill(0);
+      s.selectedIdx = prunedBoard.indexOf(0);
+      s.hintExplanation = null;
+      const baseHidden = game.findLogicalHint(prunedBoard, -1);
+      for (const idx of baseHidden.stepDetails[0].elimCells) {
+        s.autoMemoExcluded[idx] = 1 << (baseHidden.digit - 1);
+      }
+      hintBtn.click();
+      if (s.hintExplanation.steps.length !== 0 || s.hintExplanation.technique !== '隠れたシングル' ||
+          !s.hintExplanation.summary.includes('現在のメモでは')) throw Error('hidden single memo resolved');
     } finally {
       Object.assign(s, prev);
       game.renderBoard();

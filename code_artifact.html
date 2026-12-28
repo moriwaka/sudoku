@@ -3923,10 +3923,13 @@
         renderBoard();
       }
 
-      function describeNakedSingle(idx, digit, hasPrepSteps) {
+      function describeNakedSingle(idx, digit, prepMode) {
         const pos = formatCellPos(idx);
-        if (hasPrepSteps) {
+        if (prepMode === "steps") {
           return `上記の絞り込みにより、${pos}に入る候補が ${digit} だけになるため、${digit} に決まります。`;
+        }
+        if (prepMode === "memo") {
+          return `現在のメモでは、${pos}に入る候補が ${digit} だけになるため、${digit} に決まります。`;
         }
         const boxIdx = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
         const others = [];
@@ -3936,29 +3939,38 @@
         return `同じ行・列・${formatBoxName(boxIdx)}に他の数字（${others.join("・")}）がすべてすでに入っているため、${pos}に入るのは ${digit} だけです。`;
       }
 
-      function describeNakedSinglePreview(idx, hasPrepSteps) {
+      function describeNakedSinglePreview(idx, prepMode) {
         const pos = formatCellPos(idx);
-        if (hasPrepSteps) {
+        if (prepMode === "steps") {
           return `上記の絞り込みにより、${pos}に入る候補が 1 つだけに決まります。`;
+        }
+        if (prepMode === "memo") {
+          return `現在のメモでは、${pos}に入る候補が 1 つだけに決まります。`;
         }
         const boxIdx = Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
         return `同じ行・列・${formatBoxName(boxIdx)}に他の 8 つの数字がすでに入っているため、${pos}に入る数字は 1 つだけに決まります。`;
       }
 
-      function describeHiddenSingle(idx, digit, unit, hasPrepSteps) {
+      function describeHiddenSingle(idx, digit, unit, prepMode) {
         const pos = formatCellPos(idx);
         const uName = formatUnitName(unit);
-        if (hasPrepSteps) {
+        if (prepMode === "steps") {
           return `上記の絞り込みにより、${uName}の中で ${digit} を入れられる空きマスは ${pos} だけになるため、${digit} に決まります。`;
+        }
+        if (prepMode === "memo") {
+          return `現在のメモでは、${uName}の中で ${digit} を入れられる空きマスは ${pos} だけになるため、${digit} に決まります。`;
         }
         return `${uName}の中で ${digit} を入れられる空きマスは ${pos} だけだからです（同じ範囲の他の空きマスは、交差する行・列・ブロックに ${digit} があります）。`;
       }
 
-      function describeHiddenSinglePreview(idx, unit, hasPrepSteps) {
+      function describeHiddenSinglePreview(idx, unit, prepMode) {
         const pos = formatCellPos(idx);
         const uName = formatUnitName(unit);
-        if (hasPrepSteps) {
+        if (prepMode === "steps") {
           return `上記の絞り込みにより、${uName}の中で入れられる空きマスが ${pos} だけになる数字があります。`;
+        }
+        if (prepMode === "memo") {
+          return `現在のメモでは、${uName}の中で入れられる空きマスが ${pos} だけになる数字があります。`;
         }
         return `${uName}の中で入れられる空きマスが ${pos} だけになる数字があります（同じ範囲の他の空きマスは、交差する行・列・ブロックにその数字があります）。`;
       }
@@ -3989,7 +4001,28 @@
         return `${lead} → ${finalTech}`;
       }
 
-      function findLogicalHint(board, preferredIdx) {
+      function getHintMemoMasks() {
+        const masks = new Int16Array(81);
+        for (let i = 0; i < 81; i++) {
+          if (state.userBoard[i] !== 0) {
+            masks[i] = 0;
+          } else if (state.autoMemo) {
+            masks[i] = getDisplayMemoMask(i);
+          } else {
+            masks[i] = state.memos[i] !== 0 ? state.memos[i] : -1;
+          }
+        }
+        return masks;
+      }
+
+      function hasUnresolvedMemoElim(memoMasks, idx, mask) {
+        if (!memoMasks) return true;
+        const m = memoMasks[idx];
+        if (m < 0) return true;
+        return (m & mask) !== 0;
+      }
+
+      function findLogicalHint(board, preferredIdx, memoMasks = null) {
         const init = initSolverState(board);
         if (!init) return null;
         const { grid, cands } = init;
@@ -4009,8 +4042,8 @@
                 blockerCells: [],
                 target: preferredIdx
               },
-              previewSummary: describeNakedSinglePreview(preferredIdx, false),
-              summary: describeNakedSingle(preferredIdx, d, false)
+              previewSummary: describeNakedSinglePreview(preferredIdx, "none"),
+              summary: describeNakedSingle(preferredIdx, d, "none")
             };
           }
           const r = Math.floor(preferredIdx / 9);
@@ -4042,8 +4075,8 @@
                     blockerCells: collectHiddenSingleBlockers(board, unit, preferredIdx, d),
                     target: preferredIdx
                   },
-                  previewSummary: describeHiddenSinglePreview(preferredIdx, unit, false),
-                  summary: describeHiddenSingle(preferredIdx, d, unit, false)
+                  previewSummary: describeHiddenSinglePreview(preferredIdx, unit, "none"),
+                  summary: describeHiddenSingle(preferredIdx, d, unit, "none")
                 };
               }
             }
@@ -4063,9 +4096,10 @@
         const addElimDepsFromMask = (deps, idx, mask) => {
           const base = idx * 9;
           for (let d = 1; d <= 9; d++) {
-            if ((mask & (1 << (d - 1))) === 0) continue;
+            const bit = 1 << (d - 1);
+            if ((mask & bit) === 0) continue;
             const s = elimBy[base + (d - 1)];
-            if (s >= 0) deps.add(s);
+            if (s >= 0 && hasUnresolvedMemoElim(memoMasks, idx, bit)) deps.add(s);
           }
         };
         const collectRequiredSteps = (roots) => {
@@ -4081,13 +4115,19 @@
           }
           const ordered = Array.from(needed).sort((a, b) => a - b);
           const steps = ordered.map((s) => prepRecords[s].text);
-          const stepDetails = ordered.map((s) => ({
-            tech: prepRecords[s].tech,
-            text: prepRecords[s].text,
-            unitCells: prepRecords[s].unitCells,
-            focusCells: prepRecords[s].focusCells,
-            elimCells: prepRecords[s].elimCells
-          }));
+          const stepDetails = ordered.map((s) => {
+            const rec = prepRecords[s];
+            const elimCells = memoMasks
+              ? rec.elims.filter((e) => hasUnresolvedMemoElim(memoMasks, e.idx, e.mask)).map((e) => e.idx)
+              : rec.elimCells;
+            return {
+              tech: rec.tech,
+              text: rec.text,
+              unitCells: rec.unitCells,
+              focusCells: rec.focusCells,
+              elimCells
+            };
+          });
           const techs = [];
           for (const s of ordered) {
             const tech = prepRecords[s].tech;
@@ -4105,10 +4145,16 @@
             if (grid[i] === 0 && popcount(cands[i]) === 1) {
               const d = singleDigit(cands[i]);
               const roots = [];
+              let hasLogicalPrep = false;
               for (let o = 1; o <= 9; o++) {
-                if (o !== d && elimBy[i * 9 + (o - 1)] >= 0) roots.push(elimBy[i * 9 + (o - 1)]);
+                const s = elimBy[i * 9 + (o - 1)];
+                if (o !== d && s >= 0) {
+                  hasLogicalPrep = true;
+                  if (hasUnresolvedMemoElim(memoMasks, i, 1 << (o - 1))) roots.push(s);
+                }
               }
               const { steps, stepDetails, techs } = collectRequiredSteps(roots);
+              const prepMode = steps.length > 0 ? "steps" : (hasLogicalPrep ? "memo" : "none");
               return {
                 target: i,
                 digit: d,
@@ -4120,8 +4166,8 @@
                   blockerCells: [],
                   target: i
                 },
-                previewSummary: describeNakedSinglePreview(i, steps.length > 0),
-                summary: describeNakedSingle(i, d, steps.length > 0)
+                previewSummary: describeNakedSinglePreview(i, prepMode),
+                summary: describeNakedSingle(i, d, prepMode)
               };
             }
           }
@@ -4148,13 +4194,17 @@
               }
               if (count === 1) {
                 const roots = [];
+                let hasLogicalPrep = false;
                 for (let k = 0; k < 9; k++) {
                   const idx = cells[k];
-                  if (grid[idx] === 0 && idx !== target && elimBy[idx * 9 + (d - 1)] >= 0) {
-                    roots.push(elimBy[idx * 9 + (d - 1)]);
+                  const s = elimBy[idx * 9 + (d - 1)];
+                  if (grid[idx] === 0 && idx !== target && s >= 0) {
+                    hasLogicalPrep = true;
+                    if (hasUnresolvedMemoElim(memoMasks, idx, bit)) roots.push(s);
                   }
                 }
                 const { steps, stepDetails, techs } = collectRequiredSteps(roots);
+                const prepMode = steps.length > 0 ? "steps" : (hasLogicalPrep ? "memo" : "none");
                 return {
                   target,
                   digit: d,
@@ -4166,8 +4216,8 @@
                     blockerCells: collectHiddenSingleBlockers(board, unit, target, d),
                     target
                   },
-                  previewSummary: describeHiddenSinglePreview(target, unit, steps.length > 0),
-                  summary: describeHiddenSingle(target, d, unit, steps.length > 0)
+                  previewSummary: describeHiddenSinglePreview(target, unit, prepMode),
+                  summary: describeHiddenSingle(target, d, unit, prepMode)
                 };
               }
             }
@@ -4188,6 +4238,7 @@
               unitCells: info.unitCells,
               focusCells: info.focusCells,
               elimCells: info.elimCells,
+              elims: info.elims,
               deps
             });
           });
@@ -4413,7 +4464,7 @@
           return;
         }
 
-        const hint = findLogicalHint(state.userBoard, state.selectedIdx);
+        const hint = findLogicalHint(state.userBoard, state.selectedIdx, getHintMemoMasks());
         if (!hint) {
           showToast("すでにすべてのマスが正解です！");
           return;
@@ -4450,7 +4501,7 @@
 
         const hint = isHintPreviewActive()
           ? state.hintExplanation.pendingHint
-          : findLogicalHint(state.userBoard, state.selectedIdx);
+          : findLogicalHint(state.userBoard, state.selectedIdx, getHintMemoMasks());
         if (!hint) {
           showToast("すでにすべてのマスが正解です！");
           return;
