@@ -3811,7 +3811,7 @@
         return null;
       }
 
-      function stepHumanLogic(grid, cands, stats, nakedSingleOnly, allowUniqueness = false) {
+      function stepHumanLogic(grid, cands, stats, allowUniqueness = false) {
         for (let i = 0; i < 81; i++) {
           if (grid[i] === 0 && popcount(cands[i]) === 1) {
             const d = singleDigit(cands[i]);
@@ -3820,7 +3820,6 @@
             return "progress";
           }
         }
-        if (nakedSingleOnly) return "stuck";
 
         for (let u = 0; u < UNITS.length; u++) {
           const cells = UNITS[u].cells;
@@ -3899,7 +3898,7 @@
         function solveRecursive(grid, cands, depth) {
           while (true) {
             if (performance.now() > deadline) throw new Error("Validation timeout");
-            const res = stepHumanLogic(grid, cands, stats, false, depth === 0);
+            const res = stepHumanLogic(grid, cands, stats, depth === 0);
             if (res === "contradiction") return false;
             if (res === "stuck") break;
           }
@@ -3977,21 +3976,6 @@
           stats.backtracks * 15;
 
         return { grade, score, stats, solution: Array.from(init.grid) };
-      }
-
-      function isSolvableByNakedSingleOnly(flatPuzzle) {
-        const init = initSolverState(flatPuzzle);
-        if (!init) return false;
-        const dummy = { nakedSingle: 0 };
-        while (true) {
-          const res = stepHumanLogic(init.grid, init.cands, dummy, true);
-          if (res === "contradiction") return false;
-          if (res === "stuck") break;
-        }
-        for (let i = 0; i < 81; i++) {
-          if (init.grid[i] === 0) return false;
-        }
-        return true;
       }
 
       function generateSolvedBoard() {
@@ -4081,7 +4065,7 @@
         const init = initSolverState(flatPuzzle);
         if (!init) return [];
         const dummy = createStats();
-        while (stepHumanLogic(init.grid, init.cands, dummy, false) === "progress") {}
+        while (stepHumanLogic(init.grid, init.cands, dummy, true) === "progress") {}
         const stuck = [];
         for (let i = 0; i < 81; i++) {
           if (init.grid[i] === 0 && flatPuzzle[i] === 0) stuck.push(i);
@@ -4737,8 +4721,13 @@
       }
 
       function warnClock() {
-        if (snapshot !== null && saveWarning.hidden) {
-          warnSave("経過時間を保存できません。", false, { clock: true });
+        if (snapshot === null) return;
+        if (saveWarning.hidden) {
+          warnSave("経過時間を保存できません。", false, { clock: true, latest: false });
+        } else if (retryMetadata && !retryMetadata.clock) {
+          warnSave("盤面は保存しましたが、経過時間と最後の問題を記録できません。", false, {
+            clock: true, latest: Boolean(retryMetadata.latest)
+          });
         }
       }
 
@@ -4759,7 +4748,7 @@
         if (clock || latest) {
           const reason = clock && latest ? "経過時間と最後の問題を記録できません。" :
             clock ? "経過時間を同期できません。" : "最後の問題を記録できません。";
-          warnSave("盤面は保存しましたが、" + reason, false, { clock, latest });
+          warnSave("盤面は保存しましたが、" + reason, false, { clock: Boolean(clock), latest: Boolean(latest) });
         } else {
           retryMetadata = null;
           saveWarning.hidden = true;
@@ -4777,6 +4766,14 @@
           try {
             if (localStorage.getItem(key) === snapshot && state.elapsedSeconds > readTime(id, state.clockEpoch)) {
               writeTime(id, state.clockEpoch, state.elapsedSeconds);
+              if (retryMetadata?.clock) {
+                if (retryMetadata.latest) {
+                  warnSave("盤面は保存しましたが、最後の問題を記録できません。", false, { clock: false, latest: true });
+                } else {
+                  retryMetadata = null;
+                  saveWarning.hidden = true;
+                }
+              }
             }
           } catch { warnClock(); }
           return;
@@ -4855,12 +4852,15 @@
               warnSave("別のタブで盤面が変更されました。残す進捗を選んでください。", true);
               return;
             }
+            let clockReadable = true;
             if (retry.clock) {
               updateClock();
-              state.elapsedSeconds = Math.max(state.elapsedSeconds, readTime(id, state.clockEpoch));
-              renderBoard();
+              try {
+                state.elapsedSeconds = Math.max(state.elapsedSeconds, readTime(id, state.clockEpoch));
+                renderBoard();
+              } catch { clockReadable = false; }
             }
-            saveMetadata(id, retry);
+            saveMetadata(id, retry, clockReadable);
           }, true, () => { /* Keep the original warning and retry scope. */ });
           return;
         }
@@ -5379,23 +5379,27 @@
             if (mask & (1 << (d - 1))) elimBy[base + (d - 1)] = stepId;
           }
         };
-        const addElimDepsFromMask = (deps, idx, mask) => {
+        const addElimDepsFromMask = (deps, allDeps, idx, mask) => {
           const base = idx * 9;
           for (let d = 1; d <= 9; d++) {
             const bit = 1 << (d - 1);
             if ((mask & bit) === 0) continue;
             const s = elimBy[base + (d - 1)];
-            if (s >= 0 && hasUnresolvedMemoElim(memoMasks, idx, bit)) deps.add(s);
+            if (s >= 0) {
+              allDeps.add(s);
+              if (hasUnresolvedMemoElim(memoMasks, idx, bit)) deps.add(s);
+            }
           }
         };
-        const collectRequiredSteps = (roots) => {
+        const collectRequiredSteps = (roots, useMemo = true) => {
           const needed = new Set();
           const stack = roots.slice();
           while (stack.length > 0) {
             const s = stack.pop();
             if (needed.has(s)) continue;
             needed.add(s);
-            for (const dep of prepRecords[s].deps) {
+            const depSet = useMemo ? prepRecords[s].deps : prepRecords[s].allDeps;
+            for (const dep of depSet) {
               if (!needed.has(dep)) stack.push(dep);
             }
           }
@@ -5403,7 +5407,7 @@
           const steps = ordered.map((s) => prepRecords[s].text);
           const stepDetails = ordered.map((s) => {
             const rec = prepRecords[s];
-            const filteredElims = memoMasks
+            const filteredElims = useMemo && memoMasks
               ? rec.elims
                   .map((e) => ({ idx: e.idx, mask: memoMasks[e.idx] >= 0 ? (e.mask & memoMasks[e.idx]) : e.mask }))
                   .filter((e) => e.mask !== 0)
@@ -5437,17 +5441,20 @@
           for (let i = 0; i < 81; i++) {
             if (grid[i] === 0 && popcount(cands[i]) === 1) {
               const d = singleDigit(cands[i]);
+              const bit = 1 << (d - 1);
               const roots = [];
-              let hasLogicalPrep = false;
+              const allRoots = [];
               for (let o = 1; o <= 9; o++) {
                 const s = elimBy[i * 9 + (o - 1)];
                 if (o !== d && s >= 0) {
-                  hasLogicalPrep = true;
+                  allRoots.push(s);
                   if (hasUnresolvedMemoElim(memoMasks, i, 1 << (o - 1))) roots.push(s);
                 }
               }
-              const { steps, stepDetails, techs } = collectRequiredSteps(roots);
-              const prepMode = steps.length > 0 ? "steps" : (hasLogicalPrep ? "memo" : "none");
+              const memoMatchesSingle = Boolean(memoMasks && memoMasks[i] === bit);
+              const useMemo = roots.length > 0 || memoMatchesSingle;
+              const { steps, stepDetails, techs } = collectRequiredSteps(useMemo ? roots : allRoots, useMemo);
+              const prepMode = steps.length > 0 ? "steps" : (allRoots.length > 0 ? "memo" : "none");
               const cand = makeNakedSingleHint(i, d, prepMode, techs, steps, stepDetails);
               if (isBetterHintCandidate(cand, bestHint, preferredIdx)) bestHint = cand;
             }
@@ -5475,17 +5482,23 @@
               }
               if (count === 1) {
                 const roots = [];
-                let hasLogicalPrep = false;
+                const allRoots = [];
                 for (let k = 0; k < 9; k++) {
                   const idx = cells[k];
                   const s = elimBy[idx * 9 + (d - 1)];
                   if (grid[idx] === 0 && idx !== target && s >= 0) {
-                    hasLogicalPrep = true;
+                    allRoots.push(s);
                     if (hasUnresolvedMemoElim(memoMasks, idx, bit)) roots.push(s);
                   }
                 }
-                const { steps, stepDetails, techs } = collectRequiredSteps(roots);
-                const prepMode = steps.length > 0 ? "steps" : (hasLogicalPrep ? "memo" : "none");
+                const memoMatchesSingle = Boolean(
+                  memoMasks &&
+                  (memoMasks[target] < 0 || (memoMasks[target] & bit) !== 0) &&
+                  cells.every((idx) => idx === target || grid[idx] !== 0 || memoMasks[idx] < 0 || (memoMasks[idx] & bit) === 0)
+                );
+                const useMemo = roots.length > 0 || memoMatchesSingle;
+                const { steps, stepDetails, techs } = collectRequiredSteps(useMemo ? roots : allRoots, useMemo);
+                const prepMode = steps.length > 0 ? "steps" : (allRoots.length > 0 ? "memo" : "none");
                 const cand = makeHiddenSingleHint(target, d, unit, u, prepMode, techs, steps, stepDetails);
                 if (isBetterHintCandidate(cand, bestHint, preferredIdx)) bestHint = cand;
               }
@@ -5496,8 +5509,9 @@
           const elim = applyCandidateElimination(grid, cands, (info) => {
             const stepId = prepRecords.length;
             const deps = new Set();
+            const allDeps = new Set();
             for (let k = 0; k < info.depSpecs.length; k++) {
-              addElimDepsFromMask(deps, info.depSpecs[k].idx, info.depSpecs[k].mask);
+              addElimDepsFromMask(deps, allDeps, info.depSpecs[k].idx, info.depSpecs[k].mask);
             }
             for (let k = 0; k < info.elims.length; k++) {
               recordElimMask(info.elims[k].idx, info.elims[k].mask, stepId);
@@ -5511,7 +5525,8 @@
               elims: info.elims,
               keepCands: info.keepCands || [],
               visual: info.visual || null,
-              deps
+              deps,
+              allDeps
             });
           }, true);
           if (!elim) break;
@@ -6308,7 +6323,7 @@
             cell.classList.add("fx-celebrate");
             cell.style.setProperty("--d", `${Math.round(dist * 70)}ms`);
             cell.style.setProperty("--h", String((r * 9 + c) * 13 % 360));
-          } else if (fx.enter) {
+          } else if (fx.enter && !generating) {
             cell.classList.add("fx-enter");
             cell.style.setProperty("--d", `${(r + c) * 22}ms`);
           } else if (i === fx.hint) {
@@ -6329,7 +6344,9 @@
           launchConfetti();
           playSound(playClearSound);
         }
+        const deferEnter = fx.enter && generating;
         resetFx();
+        if (deferEnter) fx.enter = true;
         fx.origin = -1;
 
         const remaining = hasBoard ? state.userBoard.filter((v) => v === 0).length : 0;
@@ -6350,6 +6367,7 @@
         const busy = generating || blocked;
         boardEl.inert = state.paused || busy || !hasBoard;
         savedGames.inert = busy;
+        keepLocal.disabled = loadOther.disabled = generating;
         copyBtn.disabled = shareUrlBtn.disabled = generating || !hasBoard;
         restartBtn.disabled = busy || !hasBoard || unreadableRevision !== null;
         generateBtn.disabled = busy;
@@ -6420,7 +6438,17 @@
         checkCompletion();
         syncUrlHash();
         if (!result.userBoard) saveProgress();
-        else if (!restarting) saveMetadata(id, { latest: true });
+        else if (!restarting) {
+          const puzzle = state.puzzle;
+          queueWrite(() => {
+            if (state.puzzle !== puzzle || snapshot === null) return;
+            if (localStorage.getItem(prefix + id) === snapshot) saveMetadata(id, { latest: true });
+          }, false, () => {
+            if (state.puzzle === puzzle && saveWarning.hidden) {
+              warnSave("最後の問題を記録できません。", false, { clock: false, latest: true });
+            }
+          });
+        }
         fx.enter = true;
         renderBoard();
         startTimer();
@@ -6482,7 +6510,7 @@
             }
             renderHistory();
           } catch { showError("履歴を整理できませんでした。"); }
-        });
+        }, false, () => showError("履歴を整理できませんでした。"));
       };
 
       savedGames.ontoggle = renderHistory;
@@ -6683,7 +6711,7 @@
       }
 
       window.addEventListener("hashchange", async () => {
-        if (activeEntryKey && window.navigation.currentEntry.key === activeEntryKey) return;
+        if (activeEntryKey && window.navigation?.currentEntry?.key === activeEntryKey) return;
         do { await pendingSave; } while (pendingEdits);
         if (!confirmDiscardUnsaved()) {
           // Traverse back to the original entry without discarding forward history.
@@ -6696,6 +6724,10 @@
           history.pushState(null, "", buildShareHash());
           activeEntryKey = window.navigation?.currentEntry?.key;
           return;
+        }
+        if (saveWarning.hidden && !blocked && !generating && state.puzzle.length === 81) {
+          updateClock();
+          await saveProgress(false);
         }
         leaving = true;
         location.reload();
@@ -6792,7 +6824,7 @@
           return;
         }
         if (e.ctrlKey || e.metaKey || e.altKey || state.paused) return;
-        if (e.key === "Escape" && state.hintExplanation) {
+        if (e.key === "Escape" && state.hintExplanation && !state.showAnswer) {
           e.preventDefault();
           state.hintExplanation = null;
           renderBoard();

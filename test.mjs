@@ -471,6 +471,30 @@ try {
     const exists=n=>!!localStorage.getItem(game.prefix+String(n).padStart(81,'0'));
     return exists(1) && !exists(2) && exists(3) && exists(4) && exists(33);
   })()`),true);
+  assert.equal(await run(`(async()=>{
+    const extraId=String(34).padStart(81,'0');
+    const extraPuzzle=Array.from(extraId,Number);
+    localStorage.setItem(game.prefix+extraId, JSON.stringify({puzzle:extraPuzzle,userBoard:extraPuzzle,updatedAt:0,level:'easy'}));
+    savedGames.open=false; savedGames.open=true;
+    await new Promise(r=>setTimeout(r,50));
+    const origConfirm=window.confirm;
+    const origReq=navigator.locks?.request;
+    const origTx=IDBDatabase.prototype.transaction;
+    try {
+      window.confirm=()=>true;
+      if (navigator.locks) navigator.locks.request=()=>Promise.reject(new DOMException('Locked','AbortError'));
+      else IDBDatabase.prototype.transaction=function(){throw new DOMException('Locked','InvalidStateError')};
+      trimGames.click();
+      await game.idle();
+      return saveWarning.hidden && errorBox.textContent.includes('履歴を整理できませんでした');
+    } finally {
+      window.confirm=origConfirm;
+      if (navigator.locks) navigator.locks.request=origReq;
+      else IDBDatabase.prototype.transaction=origTx;
+      localStorage.removeItem(game.prefix+extraId);
+      savedGames.open=false;
+    }
+  })()`),true);
   console.log('history cleanup protects in-progress and recent games OK');
   const wrong=await run(`(async()=>{
     const s=game.state;
@@ -630,7 +654,37 @@ try {
          localStorage.getItem(clock)!==oldClock) return false;
       keepLocal.click();
       await game.idle();
-      return saveWarning.hidden && !board.inert;
+      if(!saveWarning.hidden || board.inert) return false;
+      // latest failure + periodic clock failure merges retry scope; retry writes latest even if clock read fails; periodic clock save clears clock-only warning
+      const get=Storage.prototype.getItem;
+      localStorage.removeItem(latest);
+      try {
+        Storage.prototype.setItem=function(k,v) {
+          if(k===latest) throw new DOMException('Unavailable','UnknownError');
+          return set.call(this,k,v);
+        };
+        await game.saveProgress();
+        if(saveWarning.hidden || !saveMessage.textContent.includes('最後の問題')) return false;
+        Storage.prototype.setItem=function(k,v) {
+          if(k===clock) throw new DOMException('Unavailable','UnknownError');
+          return set.call(this,k,v);
+        };
+        game.state.elapsedSeconds+=5;
+        await game.saveProgress(false);
+        if(saveWarning.hidden || !saveMessage.textContent.includes('経過時間') || !saveMessage.textContent.includes('最後の問題')) return false;
+        Storage.prototype.setItem=set;
+        Storage.prototype.getItem=function(k) {
+          if(k===clock) throw new DOMException('Unreadable','UnknownError');
+          return get.call(this,k);
+        };
+        keepLocal.click();
+        await game.idle();
+        if(saveWarning.hidden || localStorage.getItem(latest)!==id ||
+           !saveMessage.textContent.includes('経過時間') || saveMessage.textContent.includes('最後の問題')) return false;
+      } finally { Storage.prototype.getItem=get; Storage.prototype.setItem=set; }
+      game.state.elapsedSeconds+=5;
+      await game.saveProgress(false);
+      return saveWarning.hidden && JSON.parse(localStorage.getItem(clock)).seconds>=game.state.elapsedSeconds;
     } finally { Storage.prototype.setItem=set; }
   })()`),true);
   console.log('metadata retry isolates writes and checks concurrent revisions OK');
@@ -688,10 +742,22 @@ try {
     try { return await game.validateAsync(game.state.puzzle)===null && terminated; }
     finally { window.Worker=original; }
   })()`),true);
-  await run('window.leaving=true;location.hash="p=invalid"');
+  const prevClockInfo = await run(`(() => {
+    const id = game.state.puzzle.join('');
+    game.state.elapsedSeconds += 3;
+    const expected = game.state.elapsedSeconds;
+    window.leaving = true;
+    location.hash = 'p=invalid';
+    return { id, expected };
+  })()`);
   await ready();
   assert.equal(await run('errorBox.textContent.includes("共有URL")'),true);
-  console.log('validation timeout and invalid link notice OK');
+  assert.equal(await run(`(() => {
+    const raw = localStorage.getItem(game.STORAGE_KEY + '_time:' + '${prevClockInfo.id}');
+    const parsed = raw && raw.startsWith('{') ? JSON.parse(raw).seconds : Number(raw);
+    return parsed >= ${prevClockInfo.expected};
+  })()`), true);
+  console.log('validation timeout, hashchange clock flush and invalid link notice OK');
 
   const same=await run('location.href');
   sessionId=first;
@@ -853,6 +919,25 @@ try {
         const shown = s.hintExplanation.stepDetails.find(d => d.text === multiStep.text);
         if (shown && shown.elimCells.includes(resolvedCell)) throw Error('resolved cell still highlighted');
       }
+      // 4b) 自動メモで結論マスの正解候補まで誤って除外している場合は「現在のメモでは」と誤案内せず論理ステップを表示
+      s.hintExplanation = null;
+      s.autoMemo = true;
+      s.autoMemoExcluded = Array(81).fill(0);
+      s.autoMemoExcluded[fullHint.target] = 0x1ff;
+      hintBtn.click();
+      if (s.hintExplanation.steps.length === 0 || s.hintExplanation.summary.includes('現在のメモでは')) {
+        throw Error('broken auto memo should fall back to logical steps');
+      }
+      // 4c) 手動メモに正解候補と無効候補の両方が入っている場合も「現在のメモでは」と誤案内しない
+      s.hintExplanation = null;
+      s.autoMemo = false;
+      s.memos = Array(81).fill(0);
+      const invalidPeerDigit = [1,2,3,4,5,6,7,8,9].find(d => d !== fullHint.digit && s.userBoard.some((v, idx) => v === d && (Math.floor(idx/9) === Math.floor(fullHint.target/9) || idx%9 === fullHint.target%9)));
+      s.memos[fullHint.target] = (1 << (fullHint.digit - 1)) | (1 << (invalidPeerDigit - 1));
+      hintBtn.click();
+      if (s.hintExplanation.steps.length === 0 || s.hintExplanation.summary.includes('現在のメモでは')) {
+        throw Error('extra invalid manual memo should fall back to logical steps');
+      }
       // 5) 隠れたシングルでもメモ解消時に前提ステップが省略されることを検証
       const prunedBoard = '000304007020709430473050109001000950302590001050000200005070090034900060600205010'.split('').map(Number);
       const ev2 = await game.validateAsync(prunedBoard);
@@ -871,6 +956,13 @@ try {
       hintBtn.click();
       if (s.hintExplanation.steps.length !== 0 || s.hintExplanation.technique !== '隠れたシングル' ||
           !s.hintExplanation.summary.includes('現在のメモでは')) throw Error('hidden single memo resolved');
+      // 5b) 隠れたシングルでも結論マスから正解候補を誤って除外している場合は論理ステップを表示
+      s.hintExplanation = null;
+      s.autoMemoExcluded[baseHidden.target] = 1 << (baseHidden.digit - 1);
+      hintBtn.click();
+      if (s.hintExplanation.steps.length === 0 || s.hintExplanation.summary.includes('現在のメモでは')) {
+        throw Error('broken hidden single memo should fall back to logical steps');
+      }
     } finally {
       Object.assign(s, prev);
       game.renderBoard();
