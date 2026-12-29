@@ -128,7 +128,7 @@
       margin: 0;
       min-height: 100vh;
       padding: 22px 14px 36px;
-      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
       background:
         radial-gradient(1200px 600px at 10% -10%, var(--bg-a), transparent 60%),
         radial-gradient(900px 500px at 110% 10%, var(--bg-b), transparent 55%),
@@ -1079,7 +1079,7 @@
 
     .cell.user-input {
       color: var(--user-text);
-      font-weight: 600;
+      font-weight: 700;
     }
 
     .cell.hint-cell {
@@ -1090,7 +1090,7 @@
     .cell.answer-revealed {
       color: var(--answer-text);
       background: var(--answer-bg);
-      font-weight: 600;
+      font-weight: 700;
     }
 
     .cell.hint-unit {
@@ -1138,8 +1138,8 @@
       min-width: 0;
       min-height: 0;
       overflow: hidden;
-      font-size: clamp(0.45rem, 2.3cqi, 0.68rem);
-      font-weight: 600;
+      font-size: clamp(0.5rem, 2.5cqi, 0.72rem);
+      font-weight: 700;
       line-height: 1;
       color: var(--muted);
     }
@@ -1506,10 +1506,10 @@
 
       <section class="controls" aria-label="問題の設定と操作">
         <div class="difficulty-group" role="group" aria-label="難易度の選択">
-          <button type="button" class="diff-btn active" data-level="simple">かんたん</button>
-          <button type="button" class="diff-btn" data-level="easy">初級</button>
+          <button type="button" class="diff-btn active" data-level="easy">初級</button>
           <button type="button" class="diff-btn" data-level="medium">中級</button>
           <button type="button" class="diff-btn" data-level="hard">上級</button>
+          <button type="button" class="diff-btn" data-level="master">達人</button>
           <button type="button" class="diff-btn" data-level="expert">超上級</button>
         </div>
 
@@ -1642,12 +1642,14 @@
       const STORAGE_KEY = "sudoku_generator_progress_v1";
 
       const DIFFICULTY_META = {
-        simple: { label: "かんたん" },
         easy:   { label: "初級" },
         medium: { label: "中級" },
         hard:   { label: "上級" },
+        master: { label: "達人" },
         expert: { label: "超上級" }
       };
+
+      const normalizeLevel = (lvl) => lvl === "simple" ? "easy" : lvl;
 
       const UNITS = [];
       for (let r = 0; r < 9; r++) {
@@ -3946,21 +3948,22 @@
         if (!solved) return null;
 
         const intermediateCount = stats.nakedPair + stats.hiddenPair + stats.pointing + stats.boxLine;
-        const advancedCount =
-          stats.nakedTriple + stats.hiddenTriple + stats.xWing + stats.xyWing +
-          stats.skyscraper + stats.twoStringKite + stats.xyzWing + stats.wWing +
-          stats.swordfish + stats.nakedQuad + stats.hiddenQuad + stats.emptyRectangle +
-          stats.remotePairs + stats.simpleColoring + stats.finnedXWing + stats.jellyfish +
-          stats.uniqueRectangle + stats.bugPlusOne;
-        let grade = "simple";
+        const hardCount =
+          stats.nakedTriple + stats.hiddenTriple + stats.nakedQuad + stats.hiddenQuad +
+          stats.xWing + stats.xyWing + stats.uniqueRectangle + stats.bugPlusOne;
+        const masterCount =
+          stats.finnedXWing + stats.skyscraper + stats.twoStringKite + stats.xyzWing +
+          stats.wWing + stats.emptyRectangle + stats.remotePairs + stats.simpleColoring +
+          stats.swordfish + stats.jellyfish;
+        let grade = "easy";
         if (stats.guesses > 0 || stats.maxDepth > 0) {
           grade = "expert";
-        } else if (advancedCount > 0) {
+        } else if (masterCount > 0) {
+          grade = "master";
+        } else if (hardCount > 0) {
           grade = "hard";
         } else if (intermediateCount > 0) {
           grade = "medium";
-        } else if (stats.hiddenSingle > 0) {
-          grade = "easy";
         }
 
         const score =
@@ -4089,10 +4092,11 @@
         return stuck;
       }
 
-      function generatePuzzleForLevel(targetLevel) {
+      function generatePuzzleForLevel(rawLevel) {
+        const targetLevel = normalizeLevel(rawLevel);
         const startTime = performance.now();
         const timeLimitMs = 700;
-        const maxAttempts = targetLevel === "hard" || targetLevel === "expert" ? 200 : 80;
+        const maxAttempts = targetLevel === "master" ? 300 : (targetLevel === "hard" || targetLevel === "expert" ? 200 : 80);
         let bestCandidate = null;
         let attempts = 0;
 
@@ -4102,52 +4106,38 @@
           const puzzle = solution.slice();
           const positions = shuffle(Array.from({ length: 81 }, (_, i) => i));
 
-          if (targetLevel === "simple") {
-            let removed = 0;
-            for (const pos of positions) {
-              if (removed >= 42) break;
-              const backup = puzzle[pos];
-              puzzle[pos] = 0;
-              if (isSolvableByNakedSingleOnly(puzzle)) {
-                removed++;
-              } else {
-                puzzle[pos] = backup;
-              }
-            }
-          } else {
-            const maxHoles = targetLevel === "easy" ? 48 : 64;
-            let removed = 0;
-            for (const pos of positions) {
-              if (removed >= maxHoles) break;
-              if (puzzle[pos] === 0) continue;
-              const sym = 80 - pos;
-              if (pos !== sym && removed + 2 > maxHoles) continue;
-              const b1 = puzzle[pos];
-              const b2 = puzzle[sym];
-              puzzle[pos] = 0;
-              puzzle[sym] = 0;
-              if (countSolutions(puzzle, 2) === 1) {
-                removed += pos === sym ? 1 : 2;
-              } else {
-                puzzle[pos] = b1;
-                puzzle[sym] = b2;
-              }
+          const maxHoles = targetLevel === "easy" ? 48 : 64;
+          let removed = 0;
+          for (const pos of positions) {
+            if (removed >= maxHoles) break;
+            if (puzzle[pos] === 0) continue;
+            const sym = 80 - pos;
+            if (pos !== sym && removed + 2 > maxHoles) continue;
+            const b1 = puzzle[pos];
+            const b2 = puzzle[sym];
+            puzzle[pos] = 0;
+            puzzle[sym] = 0;
+            if (countSolutions(puzzle, 2) === 1) {
+              removed += pos === sym ? 1 : 2;
+            } else {
+              puzzle[pos] = b1;
+              puzzle[sym] = b2;
             }
           }
 
           let evaluation = evaluatePuzzle(puzzle);
           if (!evaluation) continue;
 
-          // 上級（上級手筋あり・仮置きなし）を狙うとき、仮置きが必要になった盤面は
-          // 詰まりマスを1つだけ戻して仮置き不要な上級盤面にできるか試す
-          if (targetLevel === "hard" && evaluation.grade === "expert") {
+          // 上級・達人（仮置きなし）を狙うとき、仮置きが必要になった盤面は
+          // 詰まりマスを1つだけ戻して仮置き不要な目標難易度にできるか試す
+          if ((targetLevel === "hard" || targetLevel === "master") && evaluation.grade === "expert") {
             const stuck = findLogicStuckCells(puzzle);
             const limit = Math.min(12, stuck.length);
             for (let k = 0; k < limit; k++) {
               const cell = stuck[k];
               puzzle[cell] = solution[cell];
               const repaired = evaluatePuzzle(puzzle);
-              if (repaired && repaired.grade === "hard") {
+              if (repaired && repaired.grade === targetLevel) {
                 evaluation = repaired;
                 break;
               }
@@ -4172,7 +4162,7 @@
           if (!bestCandidate) {
             bestCandidate = candidate;
           } else {
-            const rank = { simple: 0, easy: 1, medium: 2, hard: 3, expert: 4 };
+            const rank = { easy: 0, medium: 1, hard: 2, master: 3, expert: 4 };
             const curDist = Math.abs(rank[evaluation.grade] - rank[targetLevel]);
             const bestDist = Math.abs(rank[bestCandidate.evaluation.grade] - rank[targetLevel]);
             if (curDist < bestDist || (curDist === bestDist && evaluation.score > bestCandidate.evaluation.score)) {
@@ -4198,7 +4188,7 @@
 
       // ===== 状態管理（ステップ4：タイマー・Undo・自動保存・URL共有を追加） =====
       const state = {
-        level: "simple",
+        level: "easy",
         puzzle: [],
         solution: [],
         userBoard: [],
@@ -6421,7 +6411,7 @@
             btn.className = "mini-btn";
             const progress = game.cleared ? "クリア済み" : "残り " + game.userBoard.filter(v => !v).length + " マス";
             const date = game.updatedAt ? new Date(game.updatedAt).toLocaleString("ja-JP") : "";
-            btn.textContent = [DIFFICULTY_META[game.level]?.label, progress, formatTime(game.time), date].filter(Boolean).join(" · ");
+            btn.textContent = [DIFFICULTY_META[normalizeLevel(game.level)]?.label, progress, formatTime(game.time), date].filter(Boolean).join(" · ");
             if (game.damagedNotes) btn.textContent += " · 一部のメモを復元できません";
             btn.onclick = () => { location.hash = "p=" + game.id; };
             savedList.append(btn);

@@ -269,15 +269,16 @@ try {
   })()`),true);
   console.log('reload, undo, memo, keyboard, narrow layout OK');
   await run('window.confirm=()=>true;window.Worker=class extends Worker {postMessage(x){window.workerUsed=true;super.postMessage(x)}}');
-  for(const level of ['easy','medium','hard','expert','simple']){
+  for(const level of ['medium','hard','master','expert','easy']){
     await run('game.requestNewPuzzle("'+level+'")');
     assert.equal(await run('game.state.level'),level);
     assert.equal(await run('game.state.evaluation.grade'),level);
-    if (level === 'hard') assert.equal(await run('game.state.evaluation.stats.guesses === 0 && (game.state.evaluation.stats.nakedTriple + game.state.evaluation.stats.hiddenTriple + game.state.evaluation.stats.xWing + game.state.evaluation.stats.xyWing + game.state.evaluation.stats.skyscraper + game.state.evaluation.stats.twoStringKite + game.state.evaluation.stats.xyzWing + game.state.evaluation.stats.wWing + game.state.evaluation.stats.swordfish) > 0'), true);
+    if (level === 'hard') assert.equal(await run('game.state.evaluation.stats.guesses === 0 && (game.state.evaluation.stats.nakedTriple + game.state.evaluation.stats.hiddenTriple + game.state.evaluation.stats.nakedQuad + game.state.evaluation.stats.hiddenQuad + game.state.evaluation.stats.xWing + game.state.evaluation.stats.xyWing + game.state.evaluation.stats.uniqueRectangle + game.state.evaluation.stats.bugPlusOne) > 0'), true);
+    if (level === 'master') assert.equal(await run('game.state.evaluation.stats.guesses === 0 && (game.state.evaluation.stats.finnedXWing + game.state.evaluation.stats.skyscraper + game.state.evaluation.stats.twoStringKite + game.state.evaluation.stats.xyzWing + game.state.evaluation.stats.wWing + game.state.evaluation.stats.emptyRectangle + game.state.evaluation.stats.remotePairs + game.state.evaluation.stats.simpleColoring + game.state.evaluation.stats.swordfish + game.state.evaluation.stats.jellyfish) > 0'), true);
     if (level === 'expert') assert.equal(await run('game.state.evaluation.stats.guesses > 0'), true);
     assert.deepEqual(await run(`Array.from(document.querySelectorAll('.diff-btn[aria-pressed="true"]'), b=>b.dataset.level)`),[level]);
     const holes=await run("game.state.puzzle.filter(v=>!v).length");
-    assert.ok(holes <= ({simple:42,easy:48,medium:64,hard:64,expert:64})[level]);
+    assert.ok(holes <= ({easy:48,medium:64,hard:64,master:64,expert:64})[level]);
     assert.equal(await run('game.countSolutions(game.state.puzzle,2)'),1);
     console.log(level,'OK');
   }
@@ -491,7 +492,7 @@ try {
       let prompted=false;
       window.confirm=()=>{prompted=true;return false};
       const before=location.href;
-      await game.requestNewPuzzle("simple");
+      await game.requestNewPuzzle("easy");
       return prompted && before===location.href && !saveWarning.hidden;
     } finally { Storage.prototype.setItem=original; }
   })()`),true);
@@ -795,15 +796,15 @@ try {
   console.log('two-stage hint, board highlights, coords and step switching OK');
 
   const advCases = [
-    ['裸のトリプル', 'nakedTriple', 'hard', '968010250002598600051062090803900506090046030600835902080603120006000380030080467'],
+    ['裸のトリプル', 'nakedTriple', 'master', '968010250002598600051062090803900506090046030600835902080603120006000380030080467'],
     ['隠れたトリプル', 'hiddenTriple', 'expert', '640175023070628040200493670024501000167349080000702104050907006030856000706204050'],
     ['X-Wing', 'xWing', 'hard', '005602010302509046760003052506107294000925060920006075100264587600351429254798631'],
     ['XY-Wing', 'xyWing', 'hard', '005672010302509746760003052506107294007925060920006075100264587678351429254798631'],
     ['Skyscraper', 'skyscraper', 'expert', '308700006700240803020300071087460300060903740030027600870602034003074060600030107'],
     ['2-String Kite', 'twoStringKite', 'expert', '287540096405679820060280400000100002000020000620007500006352784043700209072004630'],
-    ['XYZ-Wing', 'xyzWing', 'hard', '128050940745000018369184725684519237937628451251473000572001064816040500493065102'],
-    ['W-Wing', 'wWing', 'hard', '450003162062004003030026040843217600275869314691435728314098206926301480587642931'],
-    ['Swordfish', 'swordfish', 'hard', '384250910761938524090401003010500098000192050950780001120605009609820105040319672']
+    ['XYZ-Wing', 'xyzWing', 'master', '128050940745000018369184725684519237937628451251473000572001064816040500493065102'],
+    ['W-Wing', 'wWing', 'master', '450003162062004003030026040843217600275869314691435728314098206926301480587642931'],
+    ['Swordfish', 'swordfish', 'master', '384250910761938524090401003010500098000192050950780001120605009609820105040319672']
   ];
   for (const [techLabel, statKey, expectedGrade, str] of advCases) {
     assert.equal(await run(`(async () => {
@@ -999,13 +1000,18 @@ try {
     const puzzle = Array.from(id, Number);
     const key = game.prefix + id;
     localStorage.setItem(key, JSON.stringify({ puzzle, userBoard: puzzle, level: 'unknown', updatedAt: {toString:null}, elapsedSeconds:-9 }));
+    const legacyId = '8'.padStart(81, '0');
+    const legacyPuzzle = Array.from(legacyId, Number);
+    const legacyKey = game.prefix + legacyId;
+    localStorage.setItem(legacyKey, JSON.stringify({ puzzle: legacyPuzzle, userBoard: legacyPuzzle, level: 'simple', updatedAt: 1, elapsedSeconds: 5 }));
     savedGames.open = false;
     savedGames.open = true;
     await new Promise(r => setTimeout(r, 50));
     const texts = Array.from(savedList.querySelectorAll('button')).map(b => b.textContent);
     localStorage.removeItem(key);
+    localStorage.removeItem(legacyKey);
     savedGames.open = false;
-    return texts.includes('残り 80 マス · 00:00');
+    return texts.includes('残り 80 マス · 00:00') && texts.some(t => t.startsWith('初級 · 残り 80 マス · 00:05'));
   })()`), true);
   console.log('empty board, redo shortcut, worker revoke and history label OK');
   await run(`localStorage.setItem(game.prefix+game.state.puzzle.join(''),'{');window.leaving=true`);

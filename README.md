@@ -5,7 +5,7 @@
 ## 遊び方
 
 1. [GitHub Pages](https://moriwaka.github.io/sudoku/) を開きます（[code_artifact.html](code_artifact.html) をダウンロードしてローカルのブラウザで開くこともできます）。
-2. 「かんたん」「初級」「中級」「上級」「超上級」から難易度を選びます（上級はトリプル・クワッド・X-Wing・Finned X-Wing・XY/XYZ/W-Wing・Skyscraper・2-String Kite・Empty Rectangle・Remote Pairs・Simple Coloring・Swordfish・Jellyfish・Unique Rectangle・BUG+1 などの上級手筋で仮置きなしに解ける問題、超上級は仮置き・バックトラックが必要な問題です）。同じ難易度で別の問題を解くには「新しい問題を作る」を押します。
+2. 「初級」「中級」「上級」「達人」「超上級」から難易度を選びます（初級はシングルのみ、中級はペア・ポインティング・ボックス・ライン削減まで、上級はトリプル・クワッド・X-Wing・XY-Wing・Unique Rectangle・BUG+1 まで、達人は Finned X-Wing・Skyscraper・2-String Kite・XYZ/W-Wing・Empty Rectangle・Remote Pairs・Simple Coloring・Swordfish・Jellyfish まで仮置きなしに解ける問題、超上級は仮置き・バックトラックが必要な問題です）。同じ難易度で別の問題を解くには「新しい問題を作る」を押します。
 3. 空きマスを選び、画面の数字ボタンかキーボードで入力します。各行・各列・各 3×3 ブロックに 1〜9 を一度ずつ入れるとクリアです。
 
 数字ボタンの下段は、その数字をあと何個置けるかの目安です。「残6」はあと6個、✓はすでに9個以上入力されたことを表します。間違いの有無は「答え合わせ」で確認できます。
