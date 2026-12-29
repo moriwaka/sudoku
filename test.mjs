@@ -240,9 +240,10 @@ try {
     const cell=board.children[i], given=board.children[fixed];
     if(!cell.ariaLabel.includes('重複') || given.classList.contains('conflict')) return false;
     checkBtn.click();
-    if (!toastText.textContent.includes('間違いが 1 マス') ||
+    if (!toastText.textContent.includes('誤りが 1 マス') ||
+        toastText.textContent.includes('赤色') ||
         board.querySelectorAll('.conflict').length!==1 || !cell.ariaLabel.includes('誤り') ||
-        given.ariaLabel.includes('誤り')) return false;
+        given.ariaLabel.includes('誤り') || !given.classList.contains('given-cell')) return false;
     game.undoLastMove();
     const other=s.puzzle.findIndex((v,k)=>!v && k!==i && Math.floor(k/9)===Math.floor(i/9));
     game.inputNumber(s.solution[i]);
@@ -658,7 +659,7 @@ try {
         return set.call(this,k,v);
       };
       await game.saveProgress();
-      if(saveWarning.hidden || !saveMessage.textContent.includes('最後の問題')) return false;
+      if(saveWarning.hidden || !saveMessage.textContent.includes('最後に開いた問題')) return false;
       const revision=localStorage.getItem(key);
       const writes=[];
       Storage.prototype.setItem=function(k,v) {writes.push(k);return set.call(this,k,v)};
@@ -692,14 +693,14 @@ try {
           return set.call(this,k,v);
         };
         await game.saveProgress();
-        if(saveWarning.hidden || !saveMessage.textContent.includes('最後の問題')) return false;
+        if(saveWarning.hidden || !saveMessage.textContent.includes('最後に開いた問題')) return false;
         Storage.prototype.setItem=function(k,v) {
           if(k===clock) throw new DOMException('Unavailable','UnknownError');
           return set.call(this,k,v);
         };
         game.state.elapsedSeconds+=5;
         await game.saveProgress(false);
-        if(saveWarning.hidden || !saveMessage.textContent.includes('経過時間') || !saveMessage.textContent.includes('最後の問題')) return false;
+        if(saveWarning.hidden || !saveMessage.textContent.includes('経過時間') || !saveMessage.textContent.includes('最後に開いた問題')) return false;
         Storage.prototype.setItem=set;
         Storage.prototype.getItem=function(k) {
           if(k===clock) throw new DOMException('Unreadable','UnknownError');
@@ -708,7 +709,7 @@ try {
         keepLocal.click();
         await game.idle();
         if(saveWarning.hidden || localStorage.getItem(latest)!==id ||
-           !saveMessage.textContent.includes('経過時間') || saveMessage.textContent.includes('最後の問題')) return false;
+           !saveMessage.textContent.includes('経過時間') || saveMessage.textContent.includes('最後に開いた問題')) return false;
       } finally { Storage.prototype.getItem=get; Storage.prototype.setItem=set; }
       game.state.elapsedSeconds+=5;
       await game.saveProgress(false);
@@ -834,6 +835,7 @@ try {
   assert.equal(hardHint.technique, '仮置き（背理法）');
   assert.deepEqual(hardHint.steps, []);
   assert.equal(hardHint.summary.includes('{' + hardHint.direct.join(', ') + '}'), true);
+  assert.equal(hardHint.summary.includes('Jellyfish'), false);
   const prunedHint = await run(`game.findLogicalHint('000304007020709430473050109001000950302590001050000200005070090034900060600205010'.split('').map(Number), -1)`);
   assert.equal(prunedHint.technique, '裸のペア → 隠れたシングル');
   assert.equal(prunedHint.steps.length, 1);
@@ -1327,8 +1329,13 @@ try {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     const closedAndFocused = !hintExplainBox.classList.contains('visible') && document.activeElement === hintBtn;
     eraseBtn.click();
-    const erased = s.userBoard[empty] === 0;
-    return warned && closedAndFocused && erased;
+    const erased = s.userBoard[empty] === 0 && eraseBtn.disabled && eraseBtn.textContent === '消す';
+    const beforeTheme = document.documentElement.getAttribute('data-theme');
+    themeToggleBtn.click();
+    const themeSynced = document.documentElement.getAttribute('data-theme') !== beforeTheme &&
+      themeToggleBtn.getAttribute('aria-pressed') === String(document.documentElement.getAttribute('data-theme') === 'dark');
+    themeToggleBtn.click();
+    return warned && closedAndFocused && erased && themeSynced;
   })()`),true);
   console.log('BUG+1 soundness, wrong-input hint, focus restore and erase OK');
   if (process.env.TEST_NO_WEB_LOCKS) {

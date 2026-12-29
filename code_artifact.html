@@ -32,30 +32,32 @@
       --primary-soft: #eef0ff;
       --primary-text: #3730a3;
       --user-text: #4f46e5;
-      --given-text: #1f2937;
+      --given-text: #111827;
+      --given-bg: #f4f6fb;
       --answer-text: #0f766e;
       --answer-bg: #effcf9;
       --hint-unit-bg: #e6f7f4;
       --hint-focus-bg: #fef3c7;
       --hint-focus-line: #d97706;
       --hint-elim-bg: #ffe4e6;
-      --hint-elim-line: #e11d48;
+      --hint-elim-line: #be123c;
       --hint-target-bg: #ccfbf1;
       --hint-overlay-frame: #1e40af;
       --hint-overlay-unit: #6366f1;
       --hint-overlay-weak: #64748b;
       --hint-overlay-circle: #1d4ed8;
-      --hint-overlay-strike: #e11d48;
+      --hint-overlay-strike: #be123c;
       --hint-overlay-ghost: #334155;
       --hint-overlay-color-a: #2563eb;
-      --hint-overlay-color-b: #059669;
+      --hint-overlay-color-b: #d97706;
       --selected-bg: #e0e3ff;
       --peer-bg: #f3f5fa;
       --same-num-bg: #d9dcff;
+      --memo-text: #475569;
       --memo-hl-bg: #4f46e5;
       --memo-hl-text: #ffffff;
       --conflict-bg: #ffe4e6;
-      --conflict-text: #e11d48;
+      --conflict-text: #be123c;
       --amber-bg: #fff7e6;
       --amber-line: #f5c26b;
       --amber-text: #b45309;
@@ -87,30 +89,32 @@
       --primary-soft: #2a2f55;
       --primary-text: #c7cbff;
       --user-text: #a5b4fc;
-      --given-text: #f1f3f9;
+      --given-text: #f8fafc;
+      --given-bg: #242942;
       --answer-text: #5eead4;
       --answer-bg: #15302e;
       --hint-unit-bg: #142c2c;
       --hint-focus-bg: #3d2e12;
       --hint-focus-line: #f59e0b;
       --hint-elim-bg: #3f1824;
-      --hint-elim-line: #fb7185;
+      --hint-elim-line: #fda4af;
       --hint-target-bg: #134e4a;
       --hint-overlay-frame: #60a5fa;
       --hint-overlay-unit: #818cf8;
       --hint-overlay-weak: #94a3b8;
       --hint-overlay-circle: #93c5fd;
-      --hint-overlay-strike: #fb7185;
+      --hint-overlay-strike: #fda4af;
       --hint-overlay-ghost: #cbd5e1;
       --hint-overlay-color-a: #60a5fa;
-      --hint-overlay-color-b: #34d399;
+      --hint-overlay-color-b: #fbbf24;
       --selected-bg: #343b74;
       --peer-bg: #232840;
       --same-num-bg: #2f3566;
-      --memo-hl-bg: transparent;
-      --memo-hl-text: var(--primary);
+      --memo-text: #cbd5e1;
+      --memo-hl-bg: #818cf8;
+      --memo-hl-text: #0f1222;
       --conflict-bg: #4a1d2b;
-      --conflict-text: #fb7185;
+      --conflict-text: #fda4af;
       --amber-bg: #3a2c14;
       --amber-line: #8a6420;
       --amber-text: #fbbf24;
@@ -198,8 +202,8 @@
 
     .icon-btn {
       appearance: none;
-      width: 34px;
-      height: 34px;
+      width: 36px;
+      height: 36px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -288,8 +292,17 @@
     #savedGames summary { cursor: pointer; padding: 5px 0; }
     #savedList { max-height: 14rem; overflow: auto; }
     #savedList button { display: block; width: 100%; text-align: left; margin: 4px 0; white-space: normal; }
-    #saveWarning { padding: 12px; border: 2px solid var(--error-text); margin-bottom: 8px; }
-    #saveWarning button { margin: 4px; }
+    #saveWarning {
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: var(--error-bg);
+      color: var(--error-text);
+      border: 1px solid var(--error-line);
+      border-left: 4px solid var(--error-text);
+      font-size: 0.85rem;
+      margin-bottom: 10px;
+    }
+    #saveWarning button { margin: 6px 6px 0 0; }
     #modeHelp { font-weight: 600; color: var(--amber-text); }
     .toast.show + #modeHelp { display: none; }
 
@@ -394,9 +407,17 @@
       opacity: 0.85;
     }
 
+    .actions .btn-secondary {
+      background: var(--panel-bg);
+      color: var(--muted);
+      font-size: 0.78rem;
+      padding: 7px 6px;
+    }
+
     .btn-secondary:hover {
       border-color: var(--primary);
       color: var(--primary);
+      background: var(--surface-solid);
     }
 
     /* ステータス・タイマー・バナー表示 */
@@ -438,7 +459,7 @@
       border: 1px solid var(--line);
       background: var(--surface-solid);
       color: var(--text);
-      padding: 2px 10px;
+      padding: 4px 10px;
       border-radius: 999px;
       font-size: 0.76rem;
       font-weight: 600;
@@ -707,7 +728,7 @@
 
     .hint-legend-swatch.elim {
       background: var(--hint-elim-bg);
-      border: 1.5px solid var(--hint-elim-line);
+      border: 1.5px dashed var(--hint-elim-line);
     }
 
     .hint-footer-actions {
@@ -769,7 +790,7 @@
     }
 
     .board-coords-rows {
-      left: -7px;
+      left: -8px;
       top: 0;
       bottom: 0;
       grid-template-rows: repeat(9, minmax(0, 1fr));
@@ -778,18 +799,18 @@
 
     @media (min-width: 520px) {
       .board-coords-rows {
-        left: -17px;
+        left: -19px;
       }
     }
 
     .coord-chip {
-      width: 14px;
-      height: 14px;
+      width: 16px;
+      height: 16px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       border-radius: 999px;
-      font-size: 0.62rem;
+      font-size: 0.66rem;
       font-weight: 700;
       line-height: 1;
       font-variant-numeric: tabular-nums;
@@ -923,6 +944,7 @@
       fill: none;
       stroke: var(--hint-overlay-color-b);
       stroke-width: 5.5;
+      stroke-dasharray: 14 8;
       opacity: 0.9;
     }
 
@@ -1040,6 +1062,11 @@
       border-bottom: none;
     }
 
+    .cell.given-cell {
+      font-weight: 800;
+      background: var(--given-bg);
+    }
+
     .cell.peer {
       background: var(--peer-bg);
     }
@@ -1080,18 +1107,21 @@
 
     .cell.user-input {
       color: var(--user-text);
-      font-weight: 700;
+      font-weight: 500;
     }
 
     .cell.hint-cell {
       color: var(--answer-text);
-      font-weight: 700;
+      font-weight: 600;
+      text-decoration: underline;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 2px;
     }
 
     .cell.answer-revealed {
       color: var(--answer-text);
       background: var(--answer-bg);
-      font-weight: 700;
+      font-weight: 600;
     }
 
     .cell.hint-unit {
@@ -1099,8 +1129,14 @@
     }
 
     .cell.hint-elim {
-      background: var(--hint-elim-bg);
-      box-shadow: inset 0 0 0 1.5px var(--hint-elim-line);
+      background-color: var(--hint-elim-bg);
+      background-image: repeating-linear-gradient(
+        -45deg,
+        transparent 0 4px,
+        color-mix(in srgb, var(--hint-elim-line) 12%, transparent) 4px 8px
+      );
+      outline: 2px dashed var(--hint-elim-line);
+      outline-offset: -3px;
     }
 
     .cell.hint-focus {
@@ -1115,8 +1151,26 @@
     }
 
     .cell.conflict {
-      background: var(--conflict-bg);
+      background-color: var(--conflict-bg);
+      background-image: repeating-linear-gradient(
+        -45deg,
+        transparent 0 5px,
+        color-mix(in srgb, var(--conflict-text) 10%, transparent) 5px 10px
+      );
       color: var(--conflict-text);
+      box-shadow: inset 0 0 0 1.5px var(--conflict-text);
+    }
+
+    .cell.conflict::before {
+      content: "!";
+      position: absolute;
+      top: 1px;
+      right: 2px;
+      font-size: clamp(0.48rem, 2.1cqi, 0.65rem);
+      font-weight: 900;
+      line-height: 1;
+      color: var(--conflict-text);
+      pointer-events: none;
     }
 
     .memo-grid {
@@ -1142,7 +1196,7 @@
       font-size: clamp(0.5rem, 2.5cqi, 0.72rem);
       font-weight: 700;
       line-height: 1;
-      color: var(--muted);
+      color: var(--memo-text);
     }
 
     .memo-num.hl {
@@ -1360,7 +1414,9 @@
     }
 
     .num-btn.completed {
-      opacity: 0.35;
+      opacity: 0.65;
+      background: var(--panel-bg);
+      color: var(--muted);
     }
 
     .num-btn.fx-done {
@@ -1461,8 +1517,9 @@
       .controls, .play-controls { gap: 6px; }
       .difficulty-group { padding: 2px; gap: 2px; }
       .diff-btn { padding: 6px 2px; font-size: 0.76rem; }
-      .actions { grid-template-columns: 1fr 1fr; gap: 4px; }
-      .actions .btn { grid-column: auto; min-height: 34px; padding: 5px 2px; font-size: .8rem; }
+      .actions { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+      .actions .btn-primary { grid-column: 1 / -1; min-height: 36px; padding: 6px 8px; font-size: 0.85rem; }
+      .actions .btn-secondary { min-height: 32px; padding: 4px 2px; font-size: 0.74rem; }
       .toast-row { margin-bottom: 3px; }
       .play-controls { width: 100%; margin-bottom: 8px; }
       .tool-row { gap: 4px; }
@@ -1479,6 +1536,21 @@
     .mini-btn:focus-visible {
       outline: 2px solid var(--primary);
       outline-offset: 2px;
+    }
+
+    /* タッチ端末ではキーボード操作ガイドを非表示にする */
+    @media (hover: none) and (pointer: coarse) {
+      footer {
+        display: none;
+      }
+    }
+
+    /* ハイコントラストモード対応 */
+    @media (forced-colors: active) {
+      h1 {
+        background: none;
+        color: CanvasText;
+      }
     }
 
     /* 動きを減らす設定のユーザーにはアニメーションを控える */
@@ -1503,7 +1575,7 @@
         <h1>数独</h1>
         <div class="header-tools">
           <button type="button" id="soundToggleBtn" class="icon-btn" aria-label="効果音の切替" title="効果音"><span class="icon-anim">🔊</span></button>
-          <button type="button" id="themeToggleBtn" class="icon-btn" aria-label="配色の切替" title="配色"><span class="icon-anim">🌙</span></button>
+          <button type="button" id="themeToggleBtn" class="icon-btn" aria-label="テーマの切替" title="テーマ"><span class="icon-anim">☀️</span></button>
         </div>
       </header>
 
@@ -1532,7 +1604,7 @@
       </details>
       <div id="saveWarning" role="alert" hidden>
         <div id="saveMessage"></div>
-        <button type="button" id="keepLocal" class="mini-btn">このタブの内容で保存</button>
+        <button type="button" id="keepLocal" class="mini-btn">保存を再試行</button>
         <button type="button" id="loadOther" class="mini-btn">保存済みの内容を開く</button>
       </div>
       <div id="errorBox" class="error-box" role="alert"></div>
@@ -1541,7 +1613,7 @@
 
     <div class="play-area">
       <div class="status-bar">
-        <span id="statusText">読み込み中...</span>
+        <span id="statusText">読み込み中…</span>
         <div class="timer-group">
           <span id="timerDisplay" class="timer-display" aria-label="経過時間">00:00</span>
           <button type="button" id="pauseBtn" class="mini-btn">一時停止</button>
@@ -2376,7 +2448,7 @@
                   onStep({
                     statKey: "xyWing",
                     tech: "XY-Wing",
-                    text: `【XY-Wing】${formatCellPos(p)}（候補 {${pDs.join(", ")}} のみ）を軸に、${formatCellPos(w1)}（{${w1Ds.join(", ")}} のみ）・${formatCellPos(w2)}（{${w2Ds.join(", ")}} のみ）のどちらかに必ず ${zDigit} が入るため、両方から見えるマスから ${zDigit} を除外できます。`,
+                    text: `【XY-Wing】${formatCellPos(p)}（候補 {${pDs.join(", ")}} のみ）を軸に、${formatCellPos(w1)}（{${w1Ds.join(", ")}} のみ）・${formatCellPos(w2)}（{${w2Ds.join(", ")}} のみ）のどちらかに必ず ${zDigit} が入るため、両方と同じ行・列・ブロックにあるマスから ${zDigit} を除外できます。`,
                     unitCells: Array.from(new Set(commonPeers.concat([p, w1, w2]))),
                     focusCells: [p, w1, w2],
                     elimCells: elims.map((e) => e.idx),
@@ -2609,7 +2681,7 @@
                   onStep({
                     statKey: "skyscraper",
                     tech: "Skyscraper",
-                    text: `【Skyscraper】${formatRowName(p1.r)}と${formatRowName(p2.r)}で ${d} の候補はそれぞれ2マスだけで、${formatColName(baseCol)}で揃っています。もう一方の ${formatCellPos(roof1)}・${formatCellPos(roof2)} のどちらかに必ず ${d} が入るため、両方から見えるマスから ${d} を除外できます。`,
+                    text: `【Skyscraper】${formatRowName(p1.r)}と${formatRowName(p2.r)}で ${d} の候補はそれぞれ2マスだけで、${formatColName(baseCol)}で揃っています。もう一方の ${formatCellPos(roof1)}・${formatCellPos(roof2)} のどちらかに必ず ${d} が入るため、両方と同じ行・列・ブロックにあるマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(UNITS[p1.r].cells.concat(UNITS[p2.r].cells, UNITS[9 + baseCol].cells))),
                     focusCells: [base1, base2, roof1, roof2],
                     elimCells: elims.map((e) => e.idx),
@@ -2662,7 +2734,7 @@
                   onStep({
                     statKey: "skyscraper",
                     tech: "Skyscraper",
-                    text: `【Skyscraper】${formatColName(p1.c)}と${formatColName(p2.c)}で ${d} の候補はそれぞれ2マスだけで、${formatRowName(baseRow)}で揃っています。もう一方の ${formatCellPos(roof1)}・${formatCellPos(roof2)} のどちらかに必ず ${d} が入るため、両方から見えるマスから ${d} を除外できます。`,
+                    text: `【Skyscraper】${formatColName(p1.c)}と${formatColName(p2.c)}で ${d} の候補はそれぞれ2マスだけで、${formatRowName(baseRow)}で揃っています。もう一方の ${formatCellPos(roof1)}・${formatCellPos(roof2)} のどちらかに必ず ${d} が入るため、両方と同じ行・列・ブロックにあるマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(UNITS[9 + p1.c].cells.concat(UNITS[9 + p2.c].cells, UNITS[baseRow].cells))),
                     focusCells: [base1, base2, roof1, roof2],
                     elimCells: elims.map((e) => e.idx),
@@ -2725,7 +2797,7 @@
                       onStep({
                         statKey: "twoStringKite",
                         tech: "2-String Kite",
-                        text: `【2-String Kite】${formatRowName(rp.r)}で ${d} の候補が ${formatCellPos(rIn)}・${formatCellPos(rOut)} の2マスだけ、${formatColName(cp.c)}で ${formatCellPos(cIn)}・${formatCellPos(cOut)} の2マスだけで、${formatCellPos(rIn)} と ${formatCellPos(cIn)} が同じ${formatBoxName(bIn)}にあるため、${formatCellPos(rOut)}・${formatCellPos(cOut)} のどちらかに必ず ${d} が入り、両方から見えるマスから ${d} を除外できます。`,
+                        text: `【2-String Kite】${formatRowName(rp.r)}で ${d} の候補が ${formatCellPos(rIn)}・${formatCellPos(rOut)} の2マスだけ、${formatColName(cp.c)}で ${formatCellPos(cIn)}・${formatCellPos(cOut)} の2マスだけで、${formatCellPos(rIn)} と ${formatCellPos(cIn)} が同じ${formatBoxName(bIn)}にあるため、${formatCellPos(rOut)}・${formatCellPos(cOut)} のどちらかに必ず ${d} が入り、両方と同じ行・列・ブロックにあるマスから ${d} を除外できます。`,
                         unitCells: Array.from(new Set(UNITS[rp.r].cells.concat(UNITS[9 + cp.c].cells, UNITS[18 + bIn].cells))),
                         focusCells: [rIn, rOut, cIn, cOut],
                         elimCells: elims.map((e) => e.idx),
@@ -2785,7 +2857,7 @@
                   onStep({
                     statKey: "xyzWing",
                     tech: "XYZ-Wing",
-                    text: `【XYZ-Wing】${formatCellPos(p)}（候補 {${pDs.join(", ")}} のみ）・${formatCellPos(w1)}（{${w1Ds.join(", ")}} のみ）・${formatCellPos(w2)}（{${w2Ds.join(", ")}} のみ）の3マスのいずれかに必ず ${zDigit} が入るため、3マスすべてから見えるマスから ${zDigit} を除外できます。`,
+                    text: `【XYZ-Wing】${formatCellPos(p)}（候補 {${pDs.join(", ")}} のみ）・${formatCellPos(w1)}（{${w1Ds.join(", ")}} のみ）・${formatCellPos(w2)}（{${w2Ds.join(", ")}} のみ）の3マスのいずれかに必ず ${zDigit} が入るため、3マスすべてと同じ行・列・ブロックにあるマスから ${zDigit} を除外できます。`,
                     unitCells: Array.from(new Set(commonPeers.concat([p, w1, w2]))),
                     focusCells: [p, w1, w2],
                     elimCells: elims.map((e) => e.idx),
@@ -2886,7 +2958,7 @@
                       onStep({
                         statKey: "wWing",
                         tech: "W-Wing",
-                        text: `【W-Wing】候補が {${ds.join(", ")}} だけの ${formatCellPos(c1)}・${formatCellPos(c2)} があり、${formatUnitName(unit)}で ${linkDigit} の候補は ${formatCellPos(l1)}・${formatCellPos(l2)} の2マスだけなので、${formatCellPos(c1)}・${formatCellPos(c2)} のどちらかに必ず ${elimDigit} が入り、両方から見えるマスから ${elimDigit} を除外できます。`,
+                        text: `【W-Wing】候補が {${ds.join(", ")}} だけの ${formatCellPos(c1)}・${formatCellPos(c2)} があり、${formatUnitName(unit)}で ${linkDigit} の候補は ${formatCellPos(l1)}・${formatCellPos(l2)} の2マスだけなので、${formatCellPos(c1)}・${formatCellPos(c2)} のどちらかに必ず ${elimDigit} が入り、両方と同じ行・列・ブロックにあるマスから ${elimDigit} を除外できます。`,
                         unitCells: Array.from(new Set(unit.cells.concat(commonPeers, [c1, c2]))),
                         focusCells: [c1, c2, l1, l2],
                         elimCells: elims.map((e) => e.idx),
@@ -3241,7 +3313,7 @@
                     onStep({
                       statKey: "remotePairs",
                       tech: "Remote Pairs",
-                      text: `【Remote Pairs】候補が {${ds.join(", ")}} だけのマスが ${chain.map(formatCellPos).join(" → ")} と偶数個（${chain.length}マス）繋がっているため、両端の ${formatCellPos(startCell)}・${formatCellPos(endCell)} には必ず異なる数字が入り、両方から見えるマスから ${ds.join("・")} を除外できます。`,
+                      text: `【Remote Pairs】候補が {${ds.join(", ")}} だけのマスが ${chain.map(formatCellPos).join(" → ")} と偶数個（${chain.length}マス）繋がっているため、両端の ${formatCellPos(startCell)}・${formatCellPos(endCell)} には必ず異なる数字が入り、両方と同じ行・列・ブロックにあるマスから ${ds.join("・")} を除外できます。`,
                       unitCells: Array.from(new Set(commonPeers.concat(chain))),
                       focusCells: chain,
                       elimCells: elims.map((item) => item.idx),
@@ -3355,7 +3427,7 @@
                     onStep({
                       statKey: "simpleColoring",
                       tech: "Simple Coloring",
-                      text: `【Simple Coloring】${d} の強いリンクを2色に色分けすると、同じ色の ${formatCellPos(conflictPair[0])}・${formatCellPos(conflictPair[1])} が同じ範囲で衝突するため、その色のマス（${group.map(formatCellPos).join("・")}）から ${d} を除外できます。`,
+                      text: `【Simple Coloring】${d} の強いリンクを実線円と破線円の2グループに分けると、同じグループの ${formatCellPos(conflictPair[0])}・${formatCellPos(conflictPair[1])} が同じ範囲で衝突するため、そのグループのマス（${group.map(formatCellPos).join("・")}）から ${d} を除外できます。`,
                       unitCells: allNodes,
                       focusCells: otherGroup,
                       elimCells: elims.map((item) => item.idx),
@@ -3410,7 +3482,7 @@
                 onStep({
                   statKey: "simpleColoring",
                   tech: "Simple Coloring",
-                  text: `【Simple Coloring】${d} の強いリンクを2色に色分けすると、どちらの色が真でも両方の色から見えるマスには ${d} が入らないため、該当マスから ${d} を除外できます。`,
+                  text: `【Simple Coloring】${d} の強いリンクを実線円と破線円の2グループに分けると、どちらのグループが真でも両方と同じ行・列・ブロックにあるマスには ${d} が入らないため、該当マスから ${d} を除外できます。`,
                   unitCells: allNodes.concat(elims.map((item) => item.idx)),
                   focusCells: allNodes,
                   elimCells: elims.map((item) => item.idx),
@@ -4355,10 +4427,11 @@
 
       function syncThemeButton() {
         const dark = currentTheme() === "dark";
-        // 押すと切り替わる先のアイコンを表示する
-        setIcon(themeToggleBtn, dark ? "☀️" : "🌙");
-        themeToggleBtn.title = dark ? "明るいモードにする" : "暗いモードにする";
+        // 現在のテーマ状態を表示する（効果音ボタンと同じルール）
+        setIcon(themeToggleBtn, dark ? "🌙" : "☀️");
+        themeToggleBtn.title = dark ? "ダークモード（押すとライトモード）" : "ライトモード（押すとダークモード）";
         themeToggleBtn.setAttribute("aria-label", themeToggleBtn.title);
+        themeToggleBtn.setAttribute("aria-pressed", String(dark));
       }
 
       let themeSwitchTimer = null;
@@ -4380,7 +4453,7 @@
           // 保存できなくても切替は有効
         }
         syncThemeButton();
-        showToast(next === "dark" ? "暗いモードにしました" : "明るいモードにしました");
+        showToast(next === "dark" ? "ダークモードにしました" : "ライトモードにしました");
       }
 
       // ===== 効果音（Web Audio で合成。音声ファイル不要） =====
@@ -4789,7 +4862,7 @@
         if (saveWarning.hidden) {
           warnSave("経過時間を保存できません。", false, { clock: true, latest: false });
         } else if (retryMetadata && !retryMetadata.clock) {
-          warnSave("盤面は保存しましたが、経過時間と最後の問題を記録できません。", false, {
+          warnSave("盤面は保存しましたが、経過時間と最後に開いた問題を記録できません。", false, {
             clock: true, latest: Boolean(retryMetadata.latest)
           });
         }
@@ -4810,8 +4883,8 @@
           } catch { /* Retry only the missing records. */ }
         }
         if (clock || latest) {
-          const reason = clock && latest ? "経過時間と最後の問題を記録できません。" :
-            clock ? "経過時間を同期できません。" : "最後の問題を記録できません。";
+          const reason = clock && latest ? "経過時間と最後に開いた問題を記録できません。" :
+            clock ? "経過時間を同期できません。" : "最後に開いた問題を記録できません。";
           warnSave("盤面は保存しましたが、" + reason, false, { clock: Boolean(clock), latest: Boolean(latest) });
         } else {
           retryMetadata = null;
@@ -4832,7 +4905,7 @@
               writeTime(id, state.clockEpoch, state.elapsedSeconds);
               if (retryMetadata?.clock) {
                 if (retryMetadata.latest) {
-                  warnSave("盤面は保存しましたが、最後の問題を記録できません。", false, { clock: false, latest: true });
+                  warnSave("盤面は保存しましたが、最後に開いた問題を記録できません。", false, { clock: false, latest: true });
                 } else {
                   retryMetadata = null;
                   saveWarning.hidden = true;
@@ -5625,12 +5698,11 @@
         const correctDigit = state.solution[bestIdx];
         const allDigits = maskToDigits(baseCands[bestIdx]);
         const otherDigits = allDigits.filter((d) => d !== correctDigit);
-        const handledTechs = "裸のシングル、隠れたシングル、裸のペア、隠れたペア、ポインティング、ボックス・ライン削減、裸のトリプル、隠れたトリプル、裸のクワッド、隠れたクワッド、X-Wing、Finned X-Wing、XY-Wing、Skyscraper、2-String Kite、XYZ-Wing、W-Wing、Empty Rectangle、Remote Pairs、Simple Coloring、Swordfish、Jellyfish、Unique Rectangle、BUG+1";
         const previewSummary = allDigits.length > 1
-          ? `このヒントで扱う手筋（${handledTechs}）だけでは直接決まらない局面です。まずは候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）に注目して、仮置き（背理法）で絞り込んでみてください。`
+          ? `論理的な手筋だけでは直接決まらない局面です。まずは候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）に注目して、仮置き（背理法）で絞り込んでみてください。`
           : `他の候補を仮置きして矛盾を確かめると、${formatCellPos(bestIdx)}の数字を絞り込めます。`;
         const summary = otherDigits.length > 0
-          ? `このヒントで扱う手筋（${handledTechs}）だけでは直接決まらない局面です。候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）で ${otherDigits.join(" や ")} を仮置きして進めると矛盾が生じるため、${correctDigit} に決まります。`
+          ? `論理的な手筋だけでは直接決まらない局面です。候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）で ${otherDigits.join(" や ")} を仮置きして進めると矛盾が生じるため、${correctDigit} に決まります。`
           : `他の候補を仮置きすると矛盾が生じるため、${formatCellPos(bestIdx)}は ${correctDigit} に決まります。`;
 
         return {
@@ -6024,13 +6096,16 @@
             hintExplainStepsEl.style.display = "block";
             exp.steps.forEach((stepText, idx) => {
               const li = document.createElement("li");
+              const displayStep = exp.steps.length === 1 && details[idx]?.tech && exp.technique.startsWith(details[idx].tech)
+                ? stepText.replace(`【${details[idx].tech}】`, "")
+                : stepText;
               if (details[idx]) {
                 const btn = document.createElement("button");
                 btn.type = "button";
                 btn.className = "hint-step-btn" + (activeStep === idx ? " active" : "");
                 btn.dataset.stepIdx = String(idx);
                 btn.setAttribute("aria-pressed", String(activeStep === idx));
-                btn.textContent = stepText;
+                btn.textContent = displayStep;
                 btn.addEventListener("click", () => {
                   if (!state.hintExplanation) return;
                   state.hintExplanation.activeStep = state.hintExplanation.activeStep === idx ? -1 : idx;
@@ -6253,12 +6328,12 @@
 
         if (wrongCount > 0) {
           renderBoard();
-          showToast(`間違いが ${wrongCount} マスあります（赤色で表示中）`);
+          showToast(`誤りが ${wrongCount} マスあります（印を付けて表示中）`);
         } else if (emptyCount === 0) {
           showToast("全問正解です！");
         } else {
           renderBoard();
-          showToast(`今のところ間違いはありません（残り ${emptyCount} マス）`);
+          showToast(`今のところ誤りはありません（残り ${emptyCount} マス）`);
         }
       }
 
@@ -6369,11 +6444,13 @@
           if (state.showAnswer) {
             if (given !== 0) {
               if (changed) cell.textContent = String(given);
+              cell.classList.add("given-cell");
             } else {
               if (changed) cell.textContent = String(state.solution[i]);
               cell.classList.add("answer-revealed");
             }
           } else {
+            if (given !== 0) cell.classList.add("given-cell");
             if (i === state.selectedIdx) {
               cell.classList.add("selected");
             } else if (selectedVal > 0 && currentVal === selectedVal) {
@@ -6450,7 +6527,7 @@
         fx.origin = -1;
 
         const remaining = hasBoard ? state.userBoard.filter((v) => v === 0).length : 0;
-        statusTextEl.textContent = hasBoard ? `残り ${remaining} マス` : (generating ? "読み込み中..." : "問題がありません");
+        statusTextEl.textContent = hasBoard ? `残り ${remaining} マス` : (generating ? "読み込み中…" : "問題がありません");
         timerDisplayEl.textContent = formatTime(state.elapsedSeconds);
         pauseBtn.textContent = state.paused ? "再開" : "一時停止";
         toggleAnswerBtn.textContent = state.showAnswer ? "答えを隠す" : "答えを表示";
@@ -6477,12 +6554,17 @@
         const controlsLocked = busy || state.paused || state.showAnswer || !hasBoard;
         const boardLocked = !canEditBoard();
         numButtons.forEach(btn => btn.disabled = boardLocked);
-        eraseBtn.textContent = state.autoMemo && hasBoard && state.userBoard[state.selectedIdx] === 0 ? "候補復元" : "消す";
+        const selIdx = state.selectedIdx;
+        const canRestoreCand = state.autoMemo && hasBoard && selIdx >= 0 && state.puzzle[selIdx] === 0 &&
+          state.userBoard[selIdx] === 0 && state.autoMemoExcluded[selIdx] !== 0;
+        const canEraseCell = hasBoard && selIdx >= 0 && state.puzzle[selIdx] === 0 &&
+          (state.userBoard[selIdx] !== 0 || (!state.autoMemo && state.memos[selIdx] !== 0) || canRestoreCand);
+        eraseBtn.textContent = canRestoreCand ? "候補復元" : "消す";
         pauseBtn.disabled = busy || state.cleared || state.showAnswer || !hasBoard;
         undoBtn.disabled = state.history.length === 0 || boardLocked;
         memoToggleBtn.disabled = boardLocked;
         autoMemoToggleBtn.disabled = boardLocked;
-        eraseBtn.disabled = boardLocked;
+        eraseBtn.disabled = boardLocked || !canEraseCell;
         const previewActive = isHintPreviewActive() && !boardLocked;
         hintBtn.textContent = previewActive ? "この1手を入れる" : "1手ヒント";
         hintBtn.classList.toggle("active-hint", previewActive);
@@ -6546,7 +6628,7 @@
             if (localStorage.getItem(prefix + id) === snapshot) saveMetadata(id, { latest: true });
           }, false, () => {
             if (state.puzzle === puzzle && saveWarning.hidden) {
-              warnSave("最後の問題を記録できません。", false, { clock: false, latest: true });
+              warnSave("最後に開いた問題を記録できません。", false, { clock: false, latest: true });
             }
           });
         }
@@ -6633,7 +6715,7 @@
             btn.onclick = () => { location.hash = "p=" + game.id; };
             savedList.append(btn);
           }
-          if (!savedList.childElementCount) savedList.textContent = "ほかの問題はありません";
+          if (!savedList.childElementCount) savedList.textContent = "他の問題はありません";
         } catch { savedList.textContent = "履歴を読み込めません。"; }
       };
 
@@ -6693,7 +6775,7 @@
           if (saveWarning.hidden && !state.cleared && state.puzzle.length && (state.history.length ||
               state.userBoard.some((n,i) => n !== state.puzzle[i]) ||
               state.memos.some(Boolean) || state.autoMemoExcluded.some(Boolean)) &&
-              !confirm("新しい問題を作りますか？ 今の問題にはブラウザの戻る操作で戻れます。")) return;
+              !confirm("新しい問題を作りますか？ 今の問題には「プレイ履歴・やり直し」やブラウザの戻る操作で戻れます。")) return;
           clearError();
           updateClock();
           generating = true;
