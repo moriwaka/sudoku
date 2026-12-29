@@ -47,6 +47,8 @@
       --hint-overlay-circle: #1d4ed8;
       --hint-overlay-strike: #e11d48;
       --hint-overlay-ghost: #334155;
+      --hint-overlay-color-a: #2563eb;
+      --hint-overlay-color-b: #059669;
       --selected-bg: #e0e3ff;
       --peer-bg: #f3f5fa;
       --same-num-bg: #d9dcff;
@@ -98,6 +100,8 @@
       --hint-overlay-circle: #93c5fd;
       --hint-overlay-strike: #fb7185;
       --hint-overlay-ghost: #cbd5e1;
+      --hint-overlay-color-a: #60a5fa;
+      --hint-overlay-color-b: #34d399;
       --selected-bg: #343b74;
       --peer-bg: #232840;
       --same-num-bg: #2f3566;
@@ -904,6 +908,20 @@
       fill: none;
       stroke: var(--hint-overlay-frame);
       stroke-width: 5;
+      opacity: 0.9;
+    }
+
+    .ho-color-a {
+      fill: none;
+      stroke: var(--hint-overlay-color-a);
+      stroke-width: 5.5;
+      opacity: 0.9;
+    }
+
+    .ho-color-b {
+      fill: none;
+      stroke: var(--hint-overlay-color-b);
+      stroke-width: 5.5;
       opacity: 0.9;
     }
 
@@ -1774,7 +1792,7 @@
         return true;
       }
 
-      function applyCandidateElimination(grid, cands, onStep) {
+      function applyCandidateElimination(grid, cands, onStep, allowUniqueness = false) {
         const detail = typeof onStep === "function";
 
         // 1. 裸のペア
@@ -2886,10 +2904,915 @@
           }
         }
 
+        // 14. 裸のクワッド
+        for (let u = 0; u < UNITS.length; u++) {
+          const unit = UNITS[u];
+          const cells = unit.cells;
+          const candCells = [];
+          for (let k = 0; k < 9; k++) {
+            const idx = cells[k];
+            if (grid[idx] === 0) {
+              const cnt = popcount(cands[idx]);
+              if (cnt >= 2 && cnt <= 4) candCells.push(idx);
+            }
+          }
+          for (let a = 0; a < candCells.length; a++) {
+            for (let b = a + 1; b < candCells.length; b++) {
+              const ab = cands[candCells[a]] | cands[candCells[b]];
+              if (popcount(ab) > 4) continue;
+              for (let c = b + 1; c < candCells.length; c++) {
+                const abc = ab | cands[candCells[c]];
+                if (popcount(abc) > 4) continue;
+                for (let e = c + 1; e < candCells.length; e++) {
+                  const unionMask = abc | cands[candCells[e]];
+                  if (popcount(unionMask) !== 4) continue;
+                  const qCells = [candCells[a], candCells[b], candCells[c], candCells[e]];
+                  const elims = detail ? [] : null;
+                  let changed = false;
+                  for (let k = 0; k < 9; k++) {
+                    const idx = cells[k];
+                    if (grid[idx] === 0 && !qCells.includes(idx)) {
+                      const removed = cands[idx] & unionMask;
+                      if (removed) {
+                        cands[idx] &= ~unionMask;
+                        if (!detail && cands[idx] === 0) return "contradiction";
+                        if (detail) elims.push({ idx, mask: removed });
+                        changed = true;
+                      }
+                    }
+                  }
+                  if (changed) {
+                    if (detail) {
+                      const ds = maskToDigits(unionMask);
+                      const inv = ALL_CANDS & ~unionMask;
+                      onStep({
+                        statKey: "nakedQuad",
+                        tech: "裸のクワッド",
+                        text: `【裸のクワッド】${formatUnitName(unit)}の ${qCells.map(formatCellPos).join("・")} は候補が {${ds.join(", ")}} の4種類のみなので、同じ範囲の他のマスから ${ds.join("・")} を除外できます。`,
+                        unitCells: cells.slice(),
+                        focusCells: qCells,
+                        elimCells: elims.map((item) => item.idx),
+                        elims,
+                        keepCands: qCells.map((idx) => ({ idx, mask: cands[idx] & unionMask })),
+                        visual: { kind: "unitGroup", unitIndex: u, focusCells: qCells },
+                        depSpecs: qCells.map((idx) => ({ idx, mask: inv }))
+                      });
+                    }
+                    return "nakedQuad";
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 15. 隠れたクワッド
+        for (let u = 0; u < UNITS.length; u++) {
+          const unit = UNITS[u];
+          const cells = unit.cells;
+          const digitPositions = [];
+          for (let d = 1; d <= 9; d++) {
+            const bit = 1 << (d - 1);
+            let posMask = 0;
+            let count = 0;
+            for (let k = 0; k < 9; k++) {
+              const idx = cells[k];
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                posMask |= 1 << k;
+                count++;
+              }
+            }
+            if (count >= 2 && count <= 4) {
+              digitPositions.push({ d, bit, posMask });
+            }
+          }
+          for (let i = 0; i < digitPositions.length; i++) {
+            for (let j = i + 1; j < digitPositions.length; j++) {
+              const p12 = digitPositions[i].posMask | digitPositions[j].posMask;
+              if (popcount(p12) > 4) continue;
+              for (let l = j + 1; l < digitPositions.length; l++) {
+                const p123 = p12 | digitPositions[l].posMask;
+                if (popcount(p123) > 4) continue;
+                for (let m = l + 1; m < digitPositions.length; m++) {
+                  const posMask = p123 | digitPositions[m].posMask;
+                  if (popcount(posMask) !== 4) continue;
+                  const keepMask = digitPositions[i].bit | digitPositions[j].bit | digitPositions[l].bit | digitPositions[m].bit;
+                  const quadCells = [];
+                  const elims = detail ? [] : null;
+                  let changed = false;
+                  for (let k = 0; k < 9; k++) {
+                    if ((posMask & (1 << k)) === 0) continue;
+                    const idx = cells[k];
+                    quadCells.push(idx);
+                    const removed = cands[idx] & ~keepMask;
+                    if (removed) {
+                      cands[idx] &= keepMask;
+                      if (!detail && cands[idx] === 0) return "contradiction";
+                      if (detail) elims.push({ idx, mask: removed });
+                      changed = true;
+                    }
+                  }
+                  if (changed) {
+                    if (detail) {
+                      const ds = [digitPositions[i].d, digitPositions[j].d, digitPositions[l].d, digitPositions[m].d];
+                      const depSpecs = [];
+                      for (let k = 0; k < 9; k++) {
+                        if ((posMask & (1 << k)) === 0 && grid[cells[k]] === 0) {
+                          depSpecs.push({ idx: cells[k], mask: keepMask });
+                        }
+                      }
+                      onStep({
+                        statKey: "hiddenQuad",
+                        tech: "隠れたクワッド",
+                        text: `【隠れたクワッド】${formatUnitName(unit)}で ${ds.join("・")} が入るのは ${quadCells.map(formatCellPos).join("・")} の4マスだけなので、これらから他の候補を除外できます。`,
+                        unitCells: cells.slice(),
+                        focusCells: quadCells,
+                        elimCells: elims.map((item) => item.idx),
+                        elims,
+                        keepCands: quadCells.map((idx) => ({ idx, mask: cands[idx] & keepMask })),
+                        visual: { kind: "unitGroup", unitIndex: u, focusCells: quadCells },
+                        depSpecs
+                      });
+                    }
+                    return "hiddenQuad";
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 16. Empty Rectangle（空き矩形）
+        for (let d = 1; d <= 9; d++) {
+          const bit = 1 << (d - 1);
+          const rowPairs = digitRowPairs[d];
+          const colPairs = digitColPairs[d];
+          if (rowPairs.length === 0 && colPairs.length === 0) continue;
+          for (let b = 0; b < 9; b++) {
+            const boxCells = UNITS[18 + b].cells;
+            const bCands = [];
+            for (let k = 0; k < 9; k++) {
+              const idx = boxCells[k];
+              if (grid[idx] === 0 && (cands[idx] & bit)) bCands.push(idx);
+            }
+            if (bCands.length < 2) continue;
+            const br0 = Math.floor(b / 3) * 3;
+            const bc0 = (b % 3) * 3;
+            for (let erRow = br0; erRow < br0 + 3; erRow++) {
+              for (let erCol = bc0; erCol < bc0 + 3; erCol++) {
+                let valid = true, hasRowOnly = false, hasColOnly = false;
+                for (let k = 0; k < bCands.length; k++) {
+                  const r = Math.floor(bCands[k] / 9), c = bCands[k] % 9;
+                  if (r !== erRow && c !== erCol) { valid = false; break; }
+                  if (r === erRow && c !== erCol) hasRowOnly = true;
+                  if (c === erCol && r !== erRow) hasColOnly = true;
+                }
+                if (!valid || !hasRowOnly || !hasColOnly) continue;
+
+                // 列の強いリンクと組み合わせ
+                for (let k = 0; k < colPairs.length; k++) {
+                  const cp = colPairs[k];
+                  if (Math.floor(cp.c / 3) === (b % 3)) continue;
+                  let linkIn = -1, linkOut = -1, outRow = -1;
+                  if (cp.r1 === erRow && Math.floor(cp.r2 / 3) !== Math.floor(b / 3)) {
+                    linkIn = cp.r1 * 9 + cp.c; linkOut = cp.r2 * 9 + cp.c; outRow = cp.r2;
+                  } else if (cp.r2 === erRow && Math.floor(cp.r1 / 3) !== Math.floor(b / 3)) {
+                    linkIn = cp.r2 * 9 + cp.c; linkOut = cp.r1 * 9 + cp.c; outRow = cp.r1;
+                  } else {
+                    continue;
+                  }
+                  const target = outRow * 9 + erCol;
+                  if (grid[target] === 0 && (cands[target] & bit)) {
+                    cands[target] &= ~bit;
+                    if (!detail && cands[target] === 0) return "contradiction";
+                    if (detail) {
+                      const depSpecs = [];
+                      for (let j = 0; j < 9; j++) {
+                        const idx = boxCells[j];
+                        if (grid[idx] === 0 && Math.floor(idx / 9) !== erRow && (idx % 9) !== erCol) {
+                          depSpecs.push({ idx, mask: bit });
+                        }
+                      }
+                      for (let r = 0; r < 9; r++) {
+                        if (r !== cp.r1 && r !== cp.r2 && grid[r * 9 + cp.c] === 0) {
+                          depSpecs.push({ idx: r * 9 + cp.c, mask: bit });
+                        }
+                      }
+                      const focusCells = bCands.concat([linkIn, linkOut]);
+                      onStep({
+                        statKey: "emptyRectangle",
+                        tech: "Empty Rectangle",
+                        text: `【Empty Rectangle】${formatBoxName(b)}で ${d} の候補は${formatRowName(erRow)}と${formatColName(erCol)}上にしかなく、${formatColName(cp.c)}では ${formatCellPos(linkIn)}・${formatCellPos(linkOut)} の2マスだけです。どちらの場合でも ${formatCellPos(target)} には ${d} が入らないため除外できます。`,
+                        unitCells: Array.from(new Set(boxCells.concat(UNITS[9 + cp.c].cells, UNITS[erRow].cells, UNITS[9 + erCol].cells))),
+                        focusCells,
+                        elimCells: [target],
+                        elims: [{ idx: target, mask: bit }],
+                        keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                        visual: { kind: "emptyRectangle", box: b, erRow, erCol, linkIn, linkOut, linkUnitIndex: 9 + cp.c, target, digit: d },
+                        depSpecs
+                      });
+                    }
+                    return "emptyRectangle";
+                  }
+                }
+
+                // 行の強いリンクと組み合わせ
+                for (let k = 0; k < rowPairs.length; k++) {
+                  const rp = rowPairs[k];
+                  if (Math.floor(rp.r / 3) === Math.floor(b / 3)) continue;
+                  let linkIn = -1, linkOut = -1, outCol = -1;
+                  if (rp.c1 === erCol && Math.floor(rp.c2 / 3) !== (b % 3)) {
+                    linkIn = rp.r * 9 + rp.c1; linkOut = rp.r * 9 + rp.c2; outCol = rp.c2;
+                  } else if (rp.c2 === erCol && Math.floor(rp.c1 / 3) !== (b % 3)) {
+                    linkIn = rp.r * 9 + rp.c2; linkOut = rp.r * 9 + rp.c1; outCol = rp.c1;
+                  } else {
+                    continue;
+                  }
+                  const target = erRow * 9 + outCol;
+                  if (grid[target] === 0 && (cands[target] & bit)) {
+                    cands[target] &= ~bit;
+                    if (!detail && cands[target] === 0) return "contradiction";
+                    if (detail) {
+                      const depSpecs = [];
+                      for (let j = 0; j < 9; j++) {
+                        const idx = boxCells[j];
+                        if (grid[idx] === 0 && Math.floor(idx / 9) !== erRow && (idx % 9) !== erCol) {
+                          depSpecs.push({ idx, mask: bit });
+                        }
+                      }
+                      for (let c = 0; c < 9; c++) {
+                        if (c !== rp.c1 && c !== rp.c2 && grid[rp.r * 9 + c] === 0) {
+                          depSpecs.push({ idx: rp.r * 9 + c, mask: bit });
+                        }
+                      }
+                      const focusCells = bCands.concat([linkIn, linkOut]);
+                      onStep({
+                        statKey: "emptyRectangle",
+                        tech: "Empty Rectangle",
+                        text: `【Empty Rectangle】${formatBoxName(b)}で ${d} の候補は${formatRowName(erRow)}と${formatColName(erCol)}上にしかなく、${formatRowName(rp.r)}では ${formatCellPos(linkIn)}・${formatCellPos(linkOut)} の2マスだけです。どちらの場合でも ${formatCellPos(target)} には ${d} が入らないため除外できます。`,
+                        unitCells: Array.from(new Set(boxCells.concat(UNITS[rp.r].cells, UNITS[erRow].cells, UNITS[9 + erCol].cells))),
+                        focusCells,
+                        elimCells: [target],
+                        elims: [{ idx: target, mask: bit }],
+                        keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                        visual: { kind: "emptyRectangle", box: b, erRow, erCol, linkIn, linkOut, linkUnitIndex: rp.r, target, digit: d },
+                        depSpecs
+                      });
+                    }
+                    return "emptyRectangle";
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 17. Remote Pairs（リモートペア）
+        if (biCells.length >= 4) {
+          const byMask = new Map();
+          for (let i = 0; i < biCells.length; i++) {
+            const idx = biCells[i];
+            const m = cands[idx];
+            let arr = byMask.get(m);
+            if (!arr) { arr = []; byMask.set(m, arr); }
+            arr.push(idx);
+          }
+          for (const [mask, group] of byMask) {
+            if (group.length < 4) continue;
+            const gLen = group.length;
+            const adj = Array.from({ length: gLen }, () => []);
+            for (let a = 0; a < gLen; a++) {
+              for (let b = a + 1; b < gLen; b++) {
+                if (PEER_SETS[group[a]].has(group[b])) {
+                  adj[a].push(b);
+                  adj[b].push(a);
+                }
+              }
+            }
+            for (let s = 0; s < gLen; s++) {
+              const dist = new Int8Array(gLen).fill(-1);
+              const parent = new Int8Array(gLen).fill(-1);
+              dist[s] = 0;
+              const queue = [s];
+              for (let q = 0; q < queue.length; q++) {
+                const cur = queue[q];
+                for (let k = 0; k < adj[cur].length; k++) {
+                  const nxt = adj[cur][k];
+                  if (dist[nxt] === -1) {
+                    dist[nxt] = dist[cur] + 1;
+                    parent[nxt] = cur;
+                    queue.push(nxt);
+                  }
+                }
+              }
+              for (let t = s + 1; t < gLen; t++) {
+                if (dist[t] < 3 || (dist[t] & 1) === 0) continue;
+                const startCell = group[s], endCell = group[t];
+                const sPeers = PEERS[startCell], eSet = PEER_SETS[endCell];
+                const chain = [];
+                for (let cur = t; cur !== -1; cur = parent[cur]) chain.push(group[cur]);
+                chain.reverse();
+                const chainSet = new Set(chain);
+                const elims = detail ? [] : null;
+                let changed = false;
+                for (let k = 0; k < sPeers.length; k++) {
+                  const idx = sPeers[k];
+                  if (grid[idx] === 0 && !chainSet.has(idx) && eSet.has(idx)) {
+                    const removed = cands[idx] & mask;
+                    if (removed) {
+                      cands[idx] &= ~mask;
+                      if (!detail && cands[idx] === 0) return "contradiction";
+                      if (detail) elims.push({ idx, mask: removed });
+                      changed = true;
+                    }
+                  }
+                }
+                if (changed) {
+                  if (detail) {
+                    const ds = maskToDigits(mask);
+                    const inv = ALL_CANDS & ~mask;
+                    const commonPeers = sPeers.filter((idx) => !chainSet.has(idx) && eSet.has(idx));
+                    onStep({
+                      statKey: "remotePairs",
+                      tech: "Remote Pairs",
+                      text: `【Remote Pairs】候補が {${ds.join(", ")}} だけのマスが ${chain.map(formatCellPos).join(" → ")} と偶数個（${chain.length}マス）繋がっているため、両端の ${formatCellPos(startCell)}・${formatCellPos(endCell)} には必ず異なる数字が入り、両方から見えるマスから ${ds.join("・")} を除外できます。`,
+                      unitCells: Array.from(new Set(commonPeers.concat(chain))),
+                      focusCells: chain,
+                      elimCells: elims.map((item) => item.idx),
+                      elims,
+                      keepCands: chain.map((idx) => ({ idx, mask })),
+                      visual: { kind: "remotePairs", chain, digits: ds },
+                      depSpecs: chain.map((idx) => ({ idx, mask: inv }))
+                    });
+                  }
+                  return "remotePairs";
+                }
+              }
+            }
+          }
+        }
+
+        // 18. Simple Coloring（シンプルカラーリング：Color Wrap / Color Trap）
+        for (let d = 1; d <= 9; d++) {
+          const bit = 1 << (d - 1);
+          const adj = new Map();
+          const addEdge = (a, b, unitIndex) => {
+            if (!adj.has(a)) adj.set(a, []);
+            if (!adj.has(b)) adj.set(b, []);
+            adj.get(a).push({ to: b, unitIndex });
+            adj.get(b).push({ to: a, unitIndex });
+          };
+          for (let u = 0; u < UNITS.length; u++) {
+            const cells = UNITS[u].cells;
+            let l1 = -1, l2 = -1, count = 0;
+            for (let k = 0; k < 9; k++) {
+              const idx = cells[k];
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                if (count === 0) l1 = idx;
+                else if (count === 1) l2 = idx;
+                count++;
+                if (count > 2) break;
+              }
+            }
+            if (count === 2) addEdge(l1, l2, u);
+          }
+          if (adj.size < 3) continue;
+          const visited = new Set();
+          for (const start of adj.keys()) {
+            if (visited.has(start)) continue;
+            const colorOf = new Map([[start, 0]]);
+            const colorA = [start], colorB = [];
+            const edges = [];
+            const queue = [start];
+            visited.add(start);
+            for (let q = 0; q < queue.length; q++) {
+              const cur = queue[q];
+              const curCol = colorOf.get(cur);
+              const neighbors = adj.get(cur);
+              for (let k = 0; k < neighbors.length; k++) {
+                const { to, unitIndex } = neighbors[k];
+                if (!visited.has(to)) {
+                  visited.add(to);
+                  const nxtCol = 1 - curCol;
+                  colorOf.set(to, nxtCol);
+                  if (nxtCol === 0) colorA.push(to);
+                  else colorB.push(to);
+                  edges.push({ a: cur, b: to, unitIndex });
+                  queue.push(to);
+                }
+              }
+            }
+            if (colorA.length + colorB.length < 3) continue;
+
+            // Rule 1: Color Wrap（同じ色の2マスが互いに見えるならその色全体が矛盾）
+            for (let ci = 0; ci < 2; ci++) {
+              const group = ci === 0 ? colorA : colorB;
+              if (group.length < 2) continue;
+              let conflictPair = null;
+              for (let a = 0; a < group.length && !conflictPair; a++) {
+                for (let b = a + 1; b < group.length; b++) {
+                  if (PEER_SETS[group[a]].has(group[b])) {
+                    conflictPair = [group[a], group[b]];
+                    break;
+                  }
+                }
+              }
+              if (conflictPair) {
+                const elims = detail ? [] : null;
+                let changed = false;
+                for (let k = 0; k < group.length; k++) {
+                  const idx = group[k];
+                  if (grid[idx] === 0 && (cands[idx] & bit)) {
+                    cands[idx] &= ~bit;
+                    if (!detail && cands[idx] === 0) return "contradiction";
+                    if (detail) elims.push({ idx, mask: bit });
+                    changed = true;
+                  }
+                }
+                if (changed) {
+                  if (detail) {
+                    const depSpecs = [];
+                    const seenUnit = new Set();
+                    for (const edge of edges) {
+                      if (seenUnit.has(edge.unitIndex)) continue;
+                      seenUnit.add(edge.unitIndex);
+                      const uCells = UNITS[edge.unitIndex].cells;
+                      for (let k = 0; k < 9; k++) {
+                        const idx = uCells[k];
+                        if (idx !== edge.a && idx !== edge.b && grid[idx] === 0) {
+                          depSpecs.push({ idx, mask: bit });
+                        }
+                      }
+                    }
+                    const otherGroup = ci === 0 ? colorB : colorA;
+                    const allNodes = colorA.concat(colorB);
+                    onStep({
+                      statKey: "simpleColoring",
+                      tech: "Simple Coloring",
+                      text: `【Simple Coloring】${d} の強いリンクを2色に色分けすると、同じ色の ${formatCellPos(conflictPair[0])}・${formatCellPos(conflictPair[1])} が同じ範囲で衝突するため、その色のマス（${group.map(formatCellPos).join("・")}）から ${d} を除外できます。`,
+                      unitCells: allNodes,
+                      focusCells: otherGroup,
+                      elimCells: elims.map((item) => item.idx),
+                      elims,
+                      keepCands: otherGroup.map((idx) => ({ idx, mask: bit })),
+                      visual: { kind: "simpleColoring", colorA, colorB, edges, digit: d },
+                      depSpecs
+                    });
+                  }
+                  return "simpleColoring";
+                }
+              }
+            }
+
+            // Rule 2: Color Trap（両方の色から見える未着色マスから除外）
+            const elims = detail ? [] : null;
+            let changed = false;
+            for (let i = 0; i < 81; i++) {
+              if (grid[i] !== 0 || (cands[i] & bit) === 0 || colorOf.has(i)) continue;
+              const pSet = PEER_SETS[i];
+              let seesA = false, seesB = false;
+              for (let k = 0; k < colorA.length; k++) {
+                if (pSet.has(colorA[k])) { seesA = true; break; }
+              }
+              if (!seesA) continue;
+              for (let k = 0; k < colorB.length; k++) {
+                if (pSet.has(colorB[k])) { seesB = true; break; }
+              }
+              if (seesB) {
+                cands[i] &= ~bit;
+                if (!detail && cands[i] === 0) return "contradiction";
+                if (detail) elims.push({ idx: i, mask: bit });
+                changed = true;
+              }
+            }
+            if (changed) {
+              if (detail) {
+                const depSpecs = [];
+                const seenUnit = new Set();
+                for (const edge of edges) {
+                  if (seenUnit.has(edge.unitIndex)) continue;
+                  seenUnit.add(edge.unitIndex);
+                  const uCells = UNITS[edge.unitIndex].cells;
+                  for (let k = 0; k < 9; k++) {
+                    const idx = uCells[k];
+                    if (idx !== edge.a && idx !== edge.b && grid[idx] === 0) {
+                      depSpecs.push({ idx, mask: bit });
+                    }
+                  }
+                }
+                const allNodes = colorA.concat(colorB);
+                onStep({
+                  statKey: "simpleColoring",
+                  tech: "Simple Coloring",
+                  text: `【Simple Coloring】${d} の強いリンクを2色に色分けすると、どちらの色が真でも両方の色から見えるマスには ${d} が入らないため、該当マスから ${d} を除外できます。`,
+                  unitCells: allNodes.concat(elims.map((item) => item.idx)),
+                  focusCells: allNodes,
+                  elimCells: elims.map((item) => item.idx),
+                  elims,
+                  keepCands: allNodes.map((idx) => ({ idx, mask: bit })),
+                  visual: { kind: "simpleColoring", colorA, colorB, edges, digit: d },
+                  depSpecs
+                });
+              }
+              return "simpleColoring";
+            }
+          }
+        }
+
+        // 19. Finned X-Wing（フィン付き X-Wing：行ベース・列ベース）
+        for (let d = 1; d <= 9; d++) {
+          const bit = 1 << (d - 1);
+          const rowPairs = digitRowPairs[d];
+          for (let a = 0; a < rowPairs.length; a++) {
+            const rp = rowPairs[a];
+            const c1 = rp.c1, c2 = rp.c2;
+            const baseColsMask = (1 << c1) | (1 << c2);
+            for (let r2 = 0; r2 < 9; r2++) {
+              if (r2 === rp.r) continue;
+              let r2Mask = 0;
+              for (let c = 0; c < 9; c++) {
+                if (grid[r2 * 9 + c] === 0 && (cands[r2 * 9 + c] & bit)) r2Mask |= 1 << c;
+              }
+              const inBase = r2Mask & baseColsMask;
+              const finMask = r2Mask & ~baseColsMask;
+              if (!inBase || !finMask || popcount(finMask) > 2) continue;
+              const finCols = [];
+              for (let c = 0; c < 9; c++) if (finMask & (1 << c)) finCols.push(c);
+              const finBox = Math.floor(r2 / 3) * 3 + Math.floor(finCols[0] / 3);
+              if (!finCols.every((c) => Math.floor(c / 3) === Math.floor(finCols[0] / 3))) continue;
+              const finCol = Math.floor(c1 / 3) === Math.floor(finCols[0] / 3) ? c1
+                : (Math.floor(c2 / 3) === Math.floor(finCols[0] / 3) ? c2 : -1);
+              if (finCol === -1) continue;
+              const br0 = Math.floor(r2 / 3) * 3;
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let r = br0; r < br0 + 3; r++) {
+                if (r === rp.r || r === r2) continue;
+                const idx = r * 9 + finCol;
+                if (grid[idx] === 0 && (cands[idx] & bit)) {
+                  cands[idx] &= ~bit;
+                  if (!detail && cands[idx] === 0) return "contradiction";
+                  if (detail) elims.push({ idx, mask: bit });
+                  changed = true;
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const finCells = finCols.map((c) => r2 * 9 + c);
+                  const focusCells = [rp.r * 9 + c1, rp.r * 9 + c2];
+                  if (r2Mask & (1 << c1)) focusCells.push(r2 * 9 + c1);
+                  if (r2Mask & (1 << c2)) focusCells.push(r2 * 9 + c2);
+                  focusCells.push(...finCells);
+                  const depSpecs = [];
+                  for (let c = 0; c < 9; c++) {
+                    if (c !== c1 && c !== c2 && grid[rp.r * 9 + c] === 0) depSpecs.push({ idx: rp.r * 9 + c, mask: bit });
+                    if (c !== c1 && c !== c2 && !finCols.includes(c) && grid[r2 * 9 + c] === 0) depSpecs.push({ idx: r2 * 9 + c, mask: bit });
+                  }
+                  onStep({
+                    statKey: "finnedXWing",
+                    tech: "Finned X-Wing",
+                    text: `【Finned X-Wing】${formatRowName(rp.r)}と${formatRowName(r2)}で ${d} が${formatColName(c1)}・${formatColName(c2)}に揃い、${formatBoxName(finBox)}内にフィン（${finCells.map(formatCellPos).join("・")}）があるため、${formatBoxName(finBox)}内の${formatColName(finCol)}の他のマスから ${d} を除外できます。`,
+                    unitCells: Array.from(new Set(UNITS[rp.r].cells.concat(UNITS[r2].cells, UNITS[18 + finBox].cells))),
+                    focusCells,
+                    elimCells: elims.map((item) => item.idx),
+                    elims,
+                    keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                    visual: { kind: "finnedXWing", orientation: "row", rows: [rp.r, r2], cols: [c1, c2], finCells, finBox, digit: d },
+                    depSpecs
+                  });
+                }
+                return "finnedXWing";
+              }
+            }
+          }
+
+          const colPairs = digitColPairs[d];
+          for (let a = 0; a < colPairs.length; a++) {
+            const cp = colPairs[a];
+            const r1 = cp.r1, r2 = cp.r2;
+            const baseRowsMask = (1 << r1) | (1 << r2);
+            for (let c2 = 0; c2 < 9; c2++) {
+              if (c2 === cp.c) continue;
+              let c2Mask = 0;
+              for (let r = 0; r < 9; r++) {
+                if (grid[r * 9 + c2] === 0 && (cands[r * 9 + c2] & bit)) c2Mask |= 1 << r;
+              }
+              const inBase = c2Mask & baseRowsMask;
+              const finMask = c2Mask & ~baseRowsMask;
+              if (!inBase || !finMask || popcount(finMask) > 2) continue;
+              const finRows = [];
+              for (let r = 0; r < 9; r++) if (finMask & (1 << r)) finRows.push(r);
+              const finBox = Math.floor(finRows[0] / 3) * 3 + Math.floor(c2 / 3);
+              if (!finRows.every((r) => Math.floor(r / 3) === Math.floor(finRows[0] / 3))) continue;
+              const finRow = Math.floor(r1 / 3) === Math.floor(finRows[0] / 3) ? r1
+                : (Math.floor(r2 / 3) === Math.floor(finRows[0] / 3) ? r2 : -1);
+              if (finRow === -1) continue;
+              const bc0 = Math.floor(c2 / 3) * 3;
+              const elims = detail ? [] : null;
+              let changed = false;
+              for (let c = bc0; c < bc0 + 3; c++) {
+                if (c === cp.c || c === c2) continue;
+                const idx = finRow * 9 + c;
+                if (grid[idx] === 0 && (cands[idx] & bit)) {
+                  cands[idx] &= ~bit;
+                  if (!detail && cands[idx] === 0) return "contradiction";
+                  if (detail) elims.push({ idx, mask: bit });
+                  changed = true;
+                }
+              }
+              if (changed) {
+                if (detail) {
+                  const finCells = finRows.map((r) => r * 9 + c2);
+                  const focusCells = [r1 * 9 + cp.c, r2 * 9 + cp.c];
+                  if (c2Mask & (1 << r1)) focusCells.push(r1 * 9 + c2);
+                  if (c2Mask & (1 << r2)) focusCells.push(r2 * 9 + c2);
+                  focusCells.push(...finCells);
+                  const depSpecs = [];
+                  for (let r = 0; r < 9; r++) {
+                    if (r !== r1 && r !== r2 && grid[r * 9 + cp.c] === 0) depSpecs.push({ idx: r * 9 + cp.c, mask: bit });
+                    if (r !== r1 && r !== r2 && !finRows.includes(r) && grid[r * 9 + c2] === 0) depSpecs.push({ idx: r * 9 + c2, mask: bit });
+                  }
+                  onStep({
+                    statKey: "finnedXWing",
+                    tech: "Finned X-Wing",
+                    text: `【Finned X-Wing】${formatColName(cp.c)}と${formatColName(c2)}で ${d} が${formatRowName(r1)}・${formatRowName(r2)}に揃い、${formatBoxName(finBox)}内にフィン（${finCells.map(formatCellPos).join("・")}）があるため、${formatBoxName(finBox)}内の${formatRowName(finRow)}の他のマスから ${d} を除外できます。`,
+                    unitCells: Array.from(new Set(UNITS[9 + cp.c].cells.concat(UNITS[9 + c2].cells, UNITS[18 + finBox].cells))),
+                    focusCells,
+                    elimCells: elims.map((item) => item.idx),
+                    elims,
+                    keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                    visual: { kind: "finnedXWing", orientation: "col", rows: [r1, r2], cols: [cp.c, c2], finCells, finBox, digit: d },
+                    depSpecs
+                  });
+                }
+                return "finnedXWing";
+              }
+            }
+          }
+        }
+
+        // 20. Jellyfish（4×4 Fish：行ベース・列ベース）
+        for (let d = 1; d <= 9; d++) {
+          const bit = 1 << (d - 1);
+          const rowMasks = [];
+          for (let r = 0; r < 9; r++) {
+            let colMask = 0, count = 0;
+            for (let c = 0; c < 9; c++) {
+              const idx = r * 9 + c;
+              if (grid[idx] === 0 && (cands[idx] & bit)) { colMask |= 1 << c; count++; }
+            }
+            if (count >= 2 && count <= 4) rowMasks.push({ r, colMask });
+          }
+          for (let a = 0; a < rowMasks.length; a++) {
+            for (let b = a + 1; b < rowMasks.length; b++) {
+              const ab = rowMasks[a].colMask | rowMasks[b].colMask;
+              if (popcount(ab) > 4) continue;
+              for (let c = b + 1; c < rowMasks.length; c++) {
+                const abc = ab | rowMasks[c].colMask;
+                if (popcount(abc) > 4) continue;
+                for (let e = c + 1; e < rowMasks.length; e++) {
+                  const unionCols = abc | rowMasks[e].colMask;
+                  if (popcount(unionCols) !== 4) continue;
+                  const rows = [rowMasks[a].r, rowMasks[b].r, rowMasks[c].r, rowMasks[e].r];
+                  const cols = [];
+                  for (let col = 0; col < 9; col++) if (unionCols & (1 << col)) cols.push(col);
+                  const elims = detail ? [] : null;
+                  let changed = false;
+                  for (let r = 0; r < 9; r++) {
+                    if (rows.includes(r)) continue;
+                    for (let k = 0; k < 4; k++) {
+                      const idx = r * 9 + cols[k];
+                      if (grid[idx] === 0 && (cands[idx] & bit)) {
+                        cands[idx] &= ~bit;
+                        if (!detail && cands[idx] === 0) return "contradiction";
+                        if (detail) elims.push({ idx, mask: bit });
+                        changed = true;
+                      }
+                    }
+                  }
+                  if (changed) {
+                    if (detail) {
+                      const focusCells = [];
+                      const depSpecs = [];
+                      for (const row of rows) {
+                        for (let col = 0; col < 9; col++) {
+                          const idx = row * 9 + col;
+                          if (grid[idx] !== 0) continue;
+                          if (unionCols & (1 << col)) {
+                            if (cands[idx] & bit) focusCells.push(idx);
+                          } else {
+                            depSpecs.push({ idx, mask: bit });
+                          }
+                        }
+                      }
+                      onStep({
+                        statKey: "jellyfish",
+                        tech: "Jellyfish",
+                        text: `【Jellyfish】${rows.map(formatRowName).join("・")}で ${d} の候補が${cols.map(formatColName).join("・")}の4列だけに収まるため、これら4列の他のマスから ${d} を除外できます。`,
+                        unitCells: Array.from(new Set(rows.flatMap((r) => UNITS[r].cells).concat(cols.flatMap((col) => UNITS[9 + col].cells)))),
+                        focusCells,
+                        elimCells: elims.map((item) => item.idx),
+                        elims,
+                        keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                        visual: { kind: "swordfish", orientation: "row", rows, cols, focusCells, digit: d },
+                        depSpecs
+                      });
+                    }
+                    return "jellyfish";
+                  }
+                }
+              }
+            }
+          }
+
+          const colMasks = [];
+          for (let c = 0; c < 9; c++) {
+            let rowMask = 0, count = 0;
+            for (let r = 0; r < 9; r++) {
+              const idx = r * 9 + c;
+              if (grid[idx] === 0 && (cands[idx] & bit)) { rowMask |= 1 << r; count++; }
+            }
+            if (count >= 2 && count <= 4) colMasks.push({ c, rowMask });
+          }
+          for (let a = 0; a < colMasks.length; a++) {
+            for (let b = a + 1; b < colMasks.length; b++) {
+              const ab = colMasks[a].rowMask | colMasks[b].rowMask;
+              if (popcount(ab) > 4) continue;
+              for (let c = b + 1; c < colMasks.length; c++) {
+                const abc = ab | colMasks[c].rowMask;
+                if (popcount(abc) > 4) continue;
+                for (let e = c + 1; e < colMasks.length; e++) {
+                  const unionRows = abc | colMasks[e].rowMask;
+                  if (popcount(unionRows) !== 4) continue;
+                  const cols = [colMasks[a].c, colMasks[b].c, colMasks[c].c, colMasks[e].c];
+                  const rows = [];
+                  for (let row = 0; row < 9; row++) if (unionRows & (1 << row)) rows.push(row);
+                  const elims = detail ? [] : null;
+                  let changed = false;
+                  for (let col = 0; col < 9; col++) {
+                    if (cols.includes(col)) continue;
+                    for (let k = 0; k < 4; k++) {
+                      const idx = rows[k] * 9 + col;
+                      if (grid[idx] === 0 && (cands[idx] & bit)) {
+                        cands[idx] &= ~bit;
+                        if (!detail && cands[idx] === 0) return "contradiction";
+                        if (detail) elims.push({ idx, mask: bit });
+                        changed = true;
+                      }
+                    }
+                  }
+                  if (changed) {
+                    if (detail) {
+                      const focusCells = [];
+                      const depSpecs = [];
+                      for (const col of cols) {
+                        for (let row = 0; row < 9; row++) {
+                          const idx = row * 9 + col;
+                          if (grid[idx] !== 0) continue;
+                          if (unionRows & (1 << row)) {
+                            if (cands[idx] & bit) focusCells.push(idx);
+                          } else {
+                            depSpecs.push({ idx, mask: bit });
+                          }
+                        }
+                      }
+                      onStep({
+                        statKey: "jellyfish",
+                        tech: "Jellyfish",
+                        text: `【Jellyfish】${cols.map(formatColName).join("・")}で ${d} の候補が${rows.map(formatRowName).join("・")}の4行だけに収まるため、これら4行の他のマスから ${d} を除外できます。`,
+                        unitCells: Array.from(new Set(cols.flatMap((col) => UNITS[9 + col].cells).concat(rows.flatMap((r) => UNITS[r].cells)))),
+                        focusCells,
+                        elimCells: elims.map((item) => item.idx),
+                        elims,
+                        keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                        visual: { kind: "swordfish", orientation: "col", rows, cols, focusCells, digit: d },
+                        depSpecs
+                      });
+                    }
+                    return "jellyfish";
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 21. Unique Rectangle Type 1（唯一解前提）
+        if (allowUniqueness) {
+          for (let r1 = 0; r1 < 9; r1++) {
+            for (let r2 = r1 + 1; r2 < 9; r2++) {
+              const sameRowBand = Math.floor(r1 / 3) === Math.floor(r2 / 3);
+              for (let c1 = 0; c1 < 9; c1++) {
+                for (let c2 = c1 + 1; c2 < 9; c2++) {
+                  const sameColBand = Math.floor(c1 / 3) === Math.floor(c2 / 3);
+                  if (sameRowBand === sameColBand) continue; // ちょうど2ブロックに収まる矩形のみ
+                  const corners = [r1 * 9 + c1, r1 * 9 + c2, r2 * 9 + c1, r2 * 9 + c2];
+                  if (corners.some((idx) => grid[idx] !== 0)) continue;
+                  const biCorner = corners.find((idx) => popcount(cands[idx]) === 2);
+                  if (biCorner === undefined) continue;
+                  const mask = cands[biCorner];
+                  const floors = [];
+                  const roofs = [];
+                  let ok = true;
+                  for (let k = 0; k < 4; k++) {
+                    const idx = corners[k];
+                    if ((cands[idx] & mask) !== mask) { ok = false; break; }
+                    if (cands[idx] === mask) floors.push(idx);
+                    else roofs.push(idx);
+                  }
+                  if (!ok || floors.length !== 3 || roofs.length !== 1) continue;
+                  const roof = roofs[0];
+                  cands[roof] &= ~mask;
+                  if (!detail && cands[roof] === 0) return "contradiction";
+                  if (detail) {
+                    const ds = maskToDigits(mask);
+                    const inv = ALL_CANDS & ~mask;
+                    onStep({
+                      statKey: "uniqueRectangle",
+                      tech: "Unique Rectangle",
+                      text: `【Unique Rectangle】${floors.map(formatCellPos).join("・")}がすべて候補 {${ds.join(", ")}} のみで2ブロックに収まる矩形を作るため、唯一解を保つには残りの ${formatCellPos(roof)} から ${ds.join("・")} を除外できます。`,
+                      unitCells: corners,
+                      focusCells: floors,
+                      elimCells: [roof],
+                      elims: [{ idx: roof, mask }],
+                      keepCands: floors.map((idx) => ({ idx, mask })),
+                      visual: { kind: "uniqueRectangle", rows: [r1, r2], cols: [c1, c2], roof, digits: ds },
+                      depSpecs: floors.map((idx) => ({ idx, mask: inv }))
+                    });
+                  }
+                  return "uniqueRectangle";
+                }
+              }
+            }
+          }
+
+          // 22. BUG+1（Bi-value Universal Grave + 1、唯一解前提）
+          let bugIdx = -1;
+          let emptyCount = 0;
+          let isBug = true;
+          for (let i = 0; i < 81; i++) {
+            if (grid[i] !== 0) continue;
+            emptyCount++;
+            const cnt = popcount(cands[i]);
+            if (cnt === 3) {
+              if (bugIdx !== -1) { isBug = false; break; }
+              bugIdx = i;
+            } else if (cnt !== 2) {
+              isBug = false;
+              break;
+            }
+          }
+          if (isBug && bugIdx !== -1 && emptyCount >= 3) {
+            const br = Math.floor(bugIdx / 9), bc = bugIdx % 9;
+            const bb = Math.floor(br / 3) * 3 + Math.floor(bc / 3);
+            const bugUnits = [UNITS[br].cells, UNITS[9 + bc].cells, UNITS[18 + bb].cells];
+            let trueDigit = 0;
+            let trueCount = 0;
+            for (let d = 1; d <= 9; d++) {
+              const bit = 1 << (d - 1);
+              if ((cands[bugIdx] & bit) === 0) continue;
+              let oddInAll = true;
+              for (let u = 0; u < 3; u++) {
+                let cnt = 0;
+                for (let k = 0; k < 9; k++) {
+                  const idx = bugUnits[u][k];
+                  if (grid[idx] === 0 && (cands[idx] & bit)) cnt++;
+                }
+                if (cnt !== 3) { oddInAll = false; break; }
+              }
+              if (oddInAll) { trueDigit = d; trueCount++; }
+            }
+            if (trueCount === 1) {
+              const keepBit = 1 << (trueDigit - 1);
+              const removed = cands[bugIdx] & ~keepBit;
+              cands[bugIdx] = keepBit;
+              if (detail) {
+                const depSpecs = [];
+                for (let i = 0; i < 81; i++) {
+                  if (grid[i] === 0) depSpecs.push({ idx: i, mask: ALL_CANDS & ~(i === bugIdx ? (keepBit | removed) : cands[i]) });
+                }
+                onStep({
+                  statKey: "bugPlusOne",
+                  tech: "BUG+1",
+                  text: `【BUG+1】${formatCellPos(bugIdx)} 以外の空きマスがすべて候補2個（二値）のため、唯一解を保つには行・列・ブロックのすべてで3回現れる ${trueDigit} が ${formatCellPos(bugIdx)} に入り、他の候補（${maskToDigits(removed).join("・")}）を除外できます。`,
+                  unitCells: Array.from(new Set(bugUnits[0].concat(bugUnits[1], bugUnits[2]))),
+                  focusCells: [bugIdx],
+                  elimCells: [bugIdx],
+                  elims: [{ idx: bugIdx, mask: removed }],
+                  keepCands: [{ idx: bugIdx, mask: keepBit }],
+                  visual: { kind: "bugPlusOne", target: bugIdx, digit: trueDigit },
+                  depSpecs
+                });
+              }
+              return "bugPlusOne";
+            }
+          }
+        }
+
         return null;
       }
 
-      function stepHumanLogic(grid, cands, stats, nakedSingleOnly) {
+      function stepHumanLogic(grid, cands, stats, nakedSingleOnly, allowUniqueness = false) {
         for (let i = 0; i < 81; i++) {
           if (grid[i] === 0 && popcount(cands[i]) === 1) {
             const d = singleDigit(cands[i]);
@@ -2927,7 +3850,7 @@
           }
         }
 
-        const elim = applyCandidateElimination(grid, cands, null);
+        const elim = applyCandidateElimination(grid, cands, null, allowUniqueness);
         if (elim === "contradiction") return "contradiction";
         if (elim) {
           stats[elim]++;
@@ -2953,6 +3876,15 @@
           xyzWing: 0,
           wWing: 0,
           swordfish: 0,
+          nakedQuad: 0,
+          hiddenQuad: 0,
+          emptyRectangle: 0,
+          remotePairs: 0,
+          simpleColoring: 0,
+          finnedXWing: 0,
+          jellyfish: 0,
+          uniqueRectangle: 0,
+          bugPlusOne: 0,
           guesses: 0,
           backtracks: 0,
           maxDepth: 0
@@ -2968,7 +3900,7 @@
         function solveRecursive(grid, cands, depth) {
           while (true) {
             if (performance.now() > deadline) throw new Error("Validation timeout");
-            const res = stepHumanLogic(grid, cands, stats, false);
+            const res = stepHumanLogic(grid, cands, stats, false, depth === 0);
             if (res === "contradiction") return false;
             if (res === "stuck") break;
           }
@@ -3016,7 +3948,10 @@
         const intermediateCount = stats.nakedPair + stats.hiddenPair + stats.pointing + stats.boxLine;
         const advancedCount =
           stats.nakedTriple + stats.hiddenTriple + stats.xWing + stats.xyWing +
-          stats.skyscraper + stats.twoStringKite + stats.xyzWing + stats.wWing + stats.swordfish;
+          stats.skyscraper + stats.twoStringKite + stats.xyzWing + stats.wWing +
+          stats.swordfish + stats.nakedQuad + stats.hiddenQuad + stats.emptyRectangle +
+          stats.remotePairs + stats.simpleColoring + stats.finnedXWing + stats.jellyfish +
+          stats.uniqueRectangle + stats.bugPlusOne;
         let grade = "simple";
         if (stats.guesses > 0 || stats.maxDepth > 0) {
           grade = "expert";
@@ -3033,9 +3968,10 @@
           stats.hiddenSingle * 3 +
           (stats.pointing + stats.boxLine) * 12 +
           (stats.nakedPair + stats.hiddenPair) * 18 +
-          (stats.nakedTriple + stats.hiddenTriple) * 25 +
-          (stats.xWing + stats.xyWing + stats.skyscraper + stats.twoStringKite + stats.xyzWing + stats.wWing) * 35 +
-          stats.swordfish * 40 +
+          (stats.nakedTriple + stats.hiddenTriple + stats.nakedQuad + stats.hiddenQuad) * 25 +
+          (stats.xWing + stats.xyWing + stats.skyscraper + stats.twoStringKite + stats.xyzWing + stats.wWing +
+           stats.emptyRectangle + stats.remotePairs + stats.simpleColoring + stats.finnedXWing + stats.uniqueRectangle + stats.bugPlusOne) * 35 +
+          (stats.swordfish + stats.jellyfish) * 40 +
           stats.guesses * 30 +
           stats.maxDepth * 50 +
           stats.backtracks * 15;
@@ -4444,7 +5380,7 @@
               visual: info.visual || null,
               deps
             });
-          });
+          }, true);
           if (!elim) break;
         }
 
@@ -4465,7 +5401,7 @@
         const correctDigit = state.solution[bestIdx];
         const allDigits = maskToDigits(baseCands[bestIdx]);
         const otherDigits = allDigits.filter((d) => d !== correctDigit);
-        const handledTechs = "裸のシングル、隠れたシングル、裸のペア、隠れたペア、ポインティング、ボックス・ライン削減、裸のトリプル、隠れたトリプル、X-Wing、XY-Wing、Skyscraper、2-String Kite、XYZ-Wing、W-Wing、Swordfish";
+        const handledTechs = "裸のシングル、隠れたシングル、裸のペア、隠れたペア、ポインティング、ボックス・ライン削減、裸のトリプル、隠れたトリプル、裸のクワッド、隠れたクワッド、X-Wing、Finned X-Wing、XY-Wing、Skyscraper、2-String Kite、XYZ-Wing、W-Wing、Empty Rectangle、Remote Pairs、Simple Coloring、Swordfish、Jellyfish、Unique Rectangle、BUG+1";
         const previewSummary = allDigits.length > 1
           ? `このヒントで扱う手筋（${handledTechs}）だけでは直接決まらない局面です。まずは候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）に注目して、仮置き（背理法）で絞り込んでみてください。`
           : `他の候補を仮置きして矛盾を確かめると、${formatCellPos(bestIdx)}の数字を絞り込めます。`;
@@ -4748,6 +5684,73 @@
             addLink(shapeLayer, v.endpoints[0], v.linkCells[0], "ho-weak-link");
             addLink(shapeLayer, v.linkCells[0], v.linkCells[1], "ho-strong-link");
             addLink(shapeLayer, v.linkCells[1], v.endpoints[1], "ho-weak-link");
+          } else if (v.kind === "emptyRectangle") {
+            addUnitRect(shapeLayer, 18 + v.box, "ho-unit-frame");
+            addUnitRect(shapeLayer, v.linkUnitIndex, "ho-unit-guide");
+            const pivot = v.erRow * 9 + v.erCol;
+            addLink(shapeLayer, v.linkIn, v.linkOut, "ho-strong-link");
+            addLink(shapeLayer, pivot, v.linkIn, "ho-weak-link");
+            addLink(shapeLayer, pivot, v.target, "ho-weak-link");
+            addLink(shapeLayer, v.linkOut, v.target, "ho-weak-link");
+          } else if (v.kind === "remotePairs") {
+            for (let i = 0; i + 1 < v.chain.length; i++) {
+              addLink(shapeLayer, v.chain[i], v.chain[i + 1], "ho-strong-link");
+            }
+            v.chain.forEach((idx, i) => {
+              const pt = cellCenter(idx);
+              shapeLayer.appendChild(makeSvg("circle", { cx: pt.x, cy: pt.y, r: 42, class: i % 2 === 0 ? "ho-color-a" : "ho-color-b" }));
+            });
+          } else if (v.kind === "simpleColoring") {
+            v.edges.forEach((edge) => addLink(shapeLayer, edge.a, edge.b, "ho-strong-link"));
+            v.colorA.forEach((idx) => {
+              const pt = cellCenter(idx);
+              shapeLayer.appendChild(makeSvg("circle", { cx: pt.x, cy: pt.y, r: 42, class: "ho-color-a" }));
+            });
+            v.colorB.forEach((idx) => {
+              const pt = cellCenter(idx);
+              shapeLayer.appendChild(makeSvg("circle", { cx: pt.x, cy: pt.y, r: 42, class: "ho-color-b" }));
+            });
+          } else if (v.kind === "finnedXWing") {
+            const rMin = Math.min(v.rows[0], v.rows[1]);
+            const rMax = Math.max(v.rows[0], v.rows[1]);
+            const cMin = Math.min(v.cols[0], v.cols[1]);
+            const cMax = Math.max(v.cols[0], v.cols[1]);
+            if (v.orientation === "row") {
+              addUnitRect(shapeLayer, rMin, "ho-unit-guide");
+              addUnitRect(shapeLayer, rMax, "ho-unit-guide");
+            } else {
+              addUnitRect(shapeLayer, 9 + cMin, "ho-unit-guide");
+              addUnitRect(shapeLayer, 9 + cMax, "ho-unit-guide");
+            }
+            addUnitRect(shapeLayer, 18 + v.finBox, "ho-unit-frame");
+            shapeLayer.appendChild(makeSvg("rect", {
+              x: cMin * 100 + 4, y: rMin * 100 + 4,
+              width: (cMax - cMin + 1) * 100 - 8, height: (rMax - rMin + 1) * 100 - 8,
+              rx: 8, class: "ho-xwing-rect"
+            }));
+          } else if (v.kind === "uniqueRectangle") {
+            const rMin = Math.min(v.rows[0], v.rows[1]);
+            const rMax = Math.max(v.rows[0], v.rows[1]);
+            const cMin = Math.min(v.cols[0], v.cols[1]);
+            const cMax = Math.max(v.cols[0], v.cols[1]);
+            shapeLayer.appendChild(makeSvg("rect", {
+              x: cMin * 100 + 4, y: rMin * 100 + 4,
+              width: (cMax - cMin + 1) * 100 - 8, height: (rMax - rMin + 1) * 100 - 8,
+              rx: 8, class: "ho-xwing-rect"
+            }));
+            const rr = Math.floor(v.roof / 9), rc = v.roof % 9;
+            shapeLayer.appendChild(makeSvg("rect", {
+              x: rc * 100 + 6, y: rr * 100 + 6, width: 88, height: 88, rx: 8,
+              class: "ho-warning-rect"
+            }));
+          } else if (v.kind === "bugPlusOne" && v.target >= 0) {
+            const r = Math.floor(v.target / 9), c = v.target % 9;
+            const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
+            addUnitRect(shapeLayer, r, "ho-unit-guide");
+            addUnitRect(shapeLayer, 9 + c, "ho-unit-guide");
+            addUnitRect(shapeLayer, 18 + b, "ho-unit-guide");
+            const pt = cellCenter(v.target);
+            shapeLayer.appendChild(makeSvg("circle", { cx: pt.x, cy: pt.y, r: 42, class: "ho-pivot-ring" }));
           } else if (v.kind === "hiddenSingle") {
             addUnitRect(shapeLayer, v.unitIndex, "ho-unit-frame");
             if (v.showBlockers && v.blockerCells.length > 0) {

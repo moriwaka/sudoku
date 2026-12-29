@@ -26,7 +26,7 @@ writeFileSync(dir+'/game.html',html
       initApp().then(()=> {
         window.game = {idle:()=>pendingSave, validateAsync, state, applyHint, undoLastMove, inputNumber, saveProgress,
           copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, formatHintTechnique, findLogicalHint,
-          canEditBoard, getConflictSet, runAnswerCheck, runWorker, prefix, STORAGE_KEY};
+          applyCandidateElimination, canEditBoard, getConflictSet, runAnswerCheck, runWorker, prefix, STORAGE_KEY};
       });
 `));
 const chrome = spawn(process.env.CHROME_BIN || 'google-chrome',['--headless','--remote-debugging-pipe','--user-data-dir='+dir+'/profile'],
@@ -866,6 +866,90 @@ try {
     }
   })()`), true);
   console.log('X-Wing SVG overlay and pointer passthrough OK');
+
+  assert.equal(await run(`(() => {
+    const ALL = 0x1ff;
+    const bit = d => 1 << (d - 1);
+    const m = (...ds) => ds.reduce((v, d) => v | bit(d), 0);
+    const no1 = ALL & ~bit(1);
+    const no12 = ALL & ~m(1, 2);
+    const s = game.state;
+    const prevExp = s.hintExplanation;
+    try {
+      const cases = [
+        ['nakedQuad', 'unitGroup', false, false, { 0: m(1,2,3), 1: m(2,3,4), 2: m(1,3,4), 3: m(1,2,4) }],
+        ['hiddenQuad', 'unitGroup', false, false, { 0: m(1,2,5,6,7,8,9), 3: m(2,3,5,6,7,8,9), 6: m(3,4,5,6,7,8,9), 4: m(1,4,5,6,7,8,9), 1: m(5,6,7,8,9), 2: m(5,6,7,8,9), 5: m(5,6,7,8,9), 7: m(5,6,7,8,9), 8: m(5,6,7,8,9) }],
+        ['emptyRectangle', 'emptyRectangle', false, false, (() => {
+          const ov = {};
+          for (const r of [0,1,2]) for (const c of [0,1,2]) ov[r*9+c] = no1;
+          ov[1] = ALL; ov[9] = ALL; ov[18] = ALL;
+          for (let r = 0; r < 9; r++) ov[r*9+4] = no1;
+          ov[4] = ALL; ov[40] = ALL;
+          return ov;
+        })()],
+        ['remotePairs', 'remotePairs', false, false, (() => {
+          const ov = {};
+          for (let c = 0; c < 9; c++) { ov[c] = no12; ov[27+c] = no12; ov[63+c] = no12; }
+          for (let r = 0; r < 9; r++) { ov[r*9+4] = no12; ov[r*9+7] = no12; }
+          for (const idx of [0,4,31,34,70,65]) ov[idx] = m(1,2);
+          return ov;
+        })()],
+        ['simpleColoring', 'simpleColoring', false, false, (() => {
+          const ov = {};
+          for (const r of [0,3,7]) for (let c = 0; c < 9; c++) ov[r*9+c] = no1;
+          for (const c of [4,7]) for (let r = 0; r < 9; r++) ov[r*9+c] = no1;
+          for (const idx of [0,4,31,34,70,65]) ov[idx] = ALL;
+          return ov;
+        })()],
+        ['finnedXWing', 'finnedXWing', false, false, (() => {
+          const ov = {};
+          for (let c = 0; c < 9; c++) { ov[c] = no1; ov[27+c] = no1; }
+          for (const idx of [0,4,27,31,32]) ov[idx] = ALL;
+          return ov;
+        })()],
+        ['jellyfish', 'swordfish', false, false, (() => {
+          const ov = {};
+          for (const r of [0,3,6,7]) for (let c = 0; c < 9; c++) ov[r*9+c] = no1;
+          for (const idx of [0,3,6,30,33,34,54,60,61,63,66,70]) ov[idx] = ALL;
+          return ov;
+        })()],
+        ['uniqueRectangle', 'uniqueRectangle', true, false, (() => {
+          const ov = {};
+          for (let c = 0; c < 9; c++) ov[c] = no12;
+          for (let r = 0; r < 9; r++) ov[r*9] = no12;
+          for (const r of [0,1,2]) for (const c of [0,1,2]) ov[r*9+c] = no12;
+          ov[0] = m(1,2); ov[1] = m(1,2); ov[27] = m(1,2); ov[28] = m(1,2,3,4,5);
+          return ov;
+        })()],
+        ['bugPlusOne', 'bugPlusOne', true, true, { 0: m(1,2,3), 1: m(1,3), 3: m(2,3), 9: m(2,3), 27: m(1,3) }]
+      ];
+      for (const [statKey, visualKind, allowUniq, emptyOnly, ov] of cases) {
+        const grid = new Int8Array(81).fill(emptyOnly ? 1 : 0);
+        const cands = new Int16Array(81).fill(emptyOnly ? 0 : ALL);
+        for (const [k, v] of Object.entries(ov)) { grid[Number(k)] = 0; cands[Number(k)] = v; }
+        let info = null;
+        const res = game.applyCandidateElimination(grid, cands, step => { info = step; }, allowUniq);
+        if (res !== statKey || !info || info.visual?.kind !== visualKind || !info.keepCands?.length || !info.elims?.length) {
+          throw Error('new tech failed: ' + statKey + ' got ' + res);
+        }
+        s.hintExplanation = {
+          stage: 'preview', title: info.tech, technique: info.tech,
+          steps: [info.text], stepDetails: [info],
+          finalHighlight: { unitCells: [], blockerCells: [], target: -1 },
+          activeStep: 0, summary: '', isWarning: false
+        };
+        game.renderBoard();
+        if (!hintOverlaySvg.classList.contains('visible') || hintOverlaySvg.dataset.kind !== visualKind) {
+          throw Error('new tech overlay failed: ' + statKey);
+        }
+      }
+      return true;
+    } finally {
+      s.hintExplanation = prevExp;
+      game.renderBoard();
+    }
+  })()`), true);
+  console.log('extended SudokuBliss techniques (Quads, ER, Remote Pairs, Coloring, Finned X-Wing, Jellyfish, UR, BUG+1) OK');
 
   assert.equal(await run(`(() => {
     const s = game.state;
