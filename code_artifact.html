@@ -52,6 +52,8 @@
       --selected-bg: #e0e3ff;
       --peer-bg: #f3f5fa;
       --same-num-bg: #d9dcff;
+      --memo-hl-bg: #4f46e5;
+      --memo-hl-text: #ffffff;
       --conflict-bg: #ffe4e6;
       --conflict-text: #e11d48;
       --amber-bg: #fff7e6;
@@ -105,6 +107,8 @@
       --selected-bg: #343b74;
       --peer-bg: #232840;
       --same-num-bg: #2f3566;
+      --memo-hl-bg: transparent;
+      --memo-hl-text: var(--primary);
       --conflict-bg: #4a1d2b;
       --conflict-text: #fb7185;
       --amber-bg: #3a2c14;
@@ -1145,7 +1149,9 @@
     }
 
     .memo-num.hl {
-      color: var(--primary);
+      background: var(--memo-hl-bg);
+      color: var(--memo-hl-text);
+      border-radius: 3px;
       font-weight: 800;
     }
 
