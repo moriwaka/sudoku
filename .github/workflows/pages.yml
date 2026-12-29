@@ -6,24 +6,48 @@ on:
       - main
     paths:
       - code_artifact.html
+      - test.mjs
+      - .github/workflows/pages.yml
+  pull_request:
+    paths:
+      - code_artifact.html
+      - test.mjs
       - .github/workflows/pages.yml
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run regression tests (Web Locks)
+        run: node test.mjs
+
+      - name: Run regression tests (IndexedDB fallback)
+        run: TEST_NO_WEB_LOCKS=1 node test.mjs
+
   deploy:
+    needs: test
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4

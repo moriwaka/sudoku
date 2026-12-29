@@ -5,15 +5,21 @@ import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 
 const dir = mkdtempSync(tmpdir() + '/sudoku-');
-const html = readFileSync(new URL('code_artifact.html', import.meta.url),'utf8');
-writeFileSync(dir+'/game.html',html
-  .replace('const timeLimitMs = 700;', 'const timeLimitMs = Infinity;')
-  .replace('const STORAGE_KEY =', `
+function replaceOnce(src, target, replacement) {
+  const first = src.indexOf(target);
+  assert.notEqual(first, -1, `Hook target not found: ${target}`);
+  assert.equal(src.indexOf(target, first + target.length), -1, `Hook target matched multiple times: ${target}`);
+  return src.slice(0, first) + replacement + src.slice(first + target.length);
+}
+const html = readFileSync(new URL('code_artifact.html', import.meta.url), 'utf8');
+let patchedHtml = html;
+patchedHtml = replaceOnce(patchedHtml, 'const timeLimitMs = 700;', 'const timeLimitMs = Infinity;');
+patchedHtml = replaceOnce(patchedHtml, 'const STORAGE_KEY =', `
       let seed = typeof document === "undefined" ? 42 : 17;
       const seededRandom = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-      const STORAGE_KEY =`)
-  .replace('Math.random() * (i + 1)', 'seededRandom() * (i + 1)')
-  .replace('      initApp();', `
+      const STORAGE_KEY =`);
+patchedHtml = replaceOnce(patchedHtml, 'Math.random() * (i + 1)', 'seededRandom() * (i + 1)');
+patchedHtml = replaceOnce(patchedHtml, '      initApp();', `
       if (${Boolean(process.env.TEST_NO_WEB_LOCKS)}) {
         Object.defineProperty(navigator,'locks',{value:undefined});
         if (!location.hash && !localStorage.length) {
@@ -28,19 +34,40 @@ writeFileSync(dir+'/game.html',html
           copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, formatHintTechnique, findLogicalHint,
           applyCandidateElimination, canEditBoard, getConflictSet, runAnswerCheck, runWorker, prefix, STORAGE_KEY};
       });
-`));
+`);
+writeFileSync(dir + '/game.html', patchedHtml);
 const chrome = spawn(process.env.CHROME_BIN || 'google-chrome',['--headless','--remote-debugging-pipe','--user-data-dir='+dir+'/profile'],
-  {stdio:['ignore','ignore','ignore','pipe','pipe']});
-const exited = new Promise(resolve => chrome.once('close', resolve));
+  {stdio:['ignore','ignore','pipe','pipe','pipe']});
+const exited = new Promise(resolve => {
+  chrome.once('close', resolve);
+  chrome.once('error', resolve);
+});
+let chromeStderr = '';
+chrome.stderr.setEncoding('utf8');
+chrome.stderr.on('data', chunk => {
+  if (chromeStderr.length < 4096) chromeStderr += chunk.slice(0, 4096 - chromeStderr.length);
+});
 chrome.stdio[4].setEncoding('utf8');
 let buffer = '', id = 0, sessionId;
 const pending = new Map();
 let browserError;
 function browserFailed(error) {
-  browserError ??= error;
+  if (!browserError) {
+    if (chromeStderr.trim() && !error.message.includes(chromeStderr.trim())) {
+      error = Error(error.message + '\n' + chromeStderr.trim());
+    }
+    browserError = error;
+  }
   for (const {reject} of pending.values()) reject(browserError);
   pending.clear();
 }
+const onSignal = () => {
+  try { chrome.kill('SIGKILL'); } catch {}
+  try { rmSync(dir, {recursive: true, force: true, maxRetries: 3}); } catch {}
+  process.exit(1);
+};
+process.once('SIGINT', onSignal);
+process.once('SIGTERM', onSignal);
 chrome.on('error', browserFailed);
 chrome.stdio[3].on('error', browserFailed);
 chrome.stdio[4].on('error', browserFailed);
@@ -69,7 +96,8 @@ async function run(expression) {
   const r=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
   if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || expression);
   if (!expression.includes('window.leaving')) {
-    await send('Runtime.evaluate',{expression:'window.game?.idle()',awaitPromise:true});
+    const idleRes = await send('Runtime.evaluate',{expression:'window.game?.idle()',awaitPromise:true});
+    if (idleRes.exceptionDetails) throw Error(idleRes.exceptionDetails.exception?.description || 'pendingSave rejected');
   }
   return r.result.value;
 }
@@ -910,15 +938,14 @@ try {
       if (s.hintExplanation.steps.length >= 4 || s.hintExplanation.steps.includes(fullHint.steps[0])) throw Error('auto memo partial skip');
       // 4) 自動メモ：複数消去マスのうち一部だけ除外済みなら elimCells から解消済みマスを除外
       const multiStep = fullHint.stepDetails.find(d => d.elimCells.length >= 2);
-      if (multiStep) {
-        s.hintExplanation = null;
-        s.autoMemoExcluded = Array(81).fill(0);
-        const resolvedCell = multiStep.elimCells[0];
-        s.autoMemoExcluded[resolvedCell] = 0x1ff;
-        hintBtn.click();
-        const shown = s.hintExplanation.stepDetails.find(d => d.text === multiStep.text);
-        if (shown && shown.elimCells.includes(resolvedCell)) throw Error('resolved cell still highlighted');
-      }
+      if (!multiStep) throw Error('expected multi-cell elim step');
+      s.hintExplanation = null;
+      s.autoMemoExcluded = Array(81).fill(0);
+      const resolvedCell = multiStep.elimCells[0];
+      s.autoMemoExcluded[resolvedCell] = 0x1ff;
+      hintBtn.click();
+      const shown = s.hintExplanation.stepDetails.find(d => d.text === multiStep.text);
+      if (shown && shown.elimCells.includes(resolvedCell)) throw Error('resolved cell still highlighted');
       // 4b) 自動メモで結論マスの正解候補まで誤って除外している場合は「現在のメモでは」と誤案内せず論理ステップを表示
       s.hintExplanation = null;
       s.autoMemo = true;
@@ -1119,7 +1146,7 @@ try {
           ov[0] = m(1,2); ov[1] = m(1,2); ov[27] = m(1,2); ov[28] = m(1,2,3,4,5);
           return ov;
         })()],
-        ['bugPlusOne', 'bugPlusOne', true, true, { 0: m(1,2,3), 1: m(1,3), 3: m(2,3), 9: m(2,3), 27: m(1,3) }]
+        ['bugPlusOne', 'bugPlusOne', true, true, { 0: m(1,2,3), 1: m(1,3), 9: m(2,3), 3: m(2,3), 12: m(3,4), 13: m(2,4), 27: m(1,3), 28: m(1,4), 37: m(3,4), 30: m(2,4), 31: m(2,3), 40: m(3,4) }]
       ];
       for (const [statKey, visualKind, allowUniq, emptyOnly, ov] of cases) {
         const grid = new Int8Array(81).fill(emptyOnly ? 1 : 0);
@@ -1270,6 +1297,40 @@ try {
     return saveWarning.hidden && !board.inert && localStorage.getItem(key)!==other;
   })()`),true);
   console.log('damaged save and failed overwrite keep authorization OK');
+  assert.equal(await run(`(()=>{
+    // Non-BUG all-bivalue+1 state: digit 1 appears 3 times in row 0, col 0, box 0,
+    // AND digit 4 appears 3 times in row 1 -> must NOT trigger BUG+1.
+    const grid = Array(81).fill(9);
+    const cands = Array(81).fill(0);
+    const b = (...ds) => ds.reduce((m, d) => m | (1 << (d - 1)), 0);
+    const set = (r, c, mask) => { const idx = r * 9 + c; grid[idx] = 0; cands[idx] = mask; };
+    set(0, 0, b(1, 2, 3)); // bugIdx
+    set(0, 1, b(1, 2));
+    set(0, 2, b(1, 3));
+    set(1, 0, b(1, 4));
+    set(2, 0, b(1, 5));
+    set(1, 3, b(4, 5));
+    set(1, 4, b(4, 6));
+    const tech = game.applyCandidateElimination(grid, cands, null, true);
+    return tech !== 'bugPlusOne';
+  })()`),true);
+  assert.equal(await run(`(()=>{
+    const s = game.state;
+    const empty = s.userBoard.findIndex((v, i) => s.puzzle[i] === 0 && v === 0);
+    if (empty < 0) return true;
+    const wrong = s.solution[empty] === 1 ? 2 : 1;
+    s.selectedIdx = empty;
+    game.inputNumber(wrong);
+    hintBtn.click();
+    const warned = Boolean(s.hintExplanation?.isWarning) && hintExplainBox.classList.contains('visible');
+    hintCloseBtn.focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    const closedAndFocused = !hintExplainBox.classList.contains('visible') && document.activeElement === hintBtn;
+    eraseBtn.click();
+    const erased = s.userBoard[empty] === 0;
+    return warned && closedAndFocused && erased;
+  })()`),true);
+  console.log('BUG+1 soundness, wrong-input hint, focus restore and erase OK');
   if (process.env.TEST_NO_WEB_LOCKS) {
     const savedBoard=await run('localStorage.setItem(game.STORAGE_KEY,"{");game.state.userBoard.join("")');
     const {identifier:idbFailId}=await send('Page.addScriptToEvaluateOnNewDocument',{source:`
@@ -1300,8 +1361,14 @@ try {
     console.log('IndexedDB migration and closed transaction recovery OK');
   }
 } finally {
+  process.off('SIGINT', onSignal);
+  process.off('SIGTERM', onSignal);
   clearTimeout(timeout);
-  chrome.kill();
-  await exited;
+  if (chrome.pid && chrome.exitCode === null) {
+    chrome.kill();
+    const killTimer = setTimeout(() => { try { chrome.kill('SIGKILL'); } catch {} }, 2000);
+    await exited;
+    clearTimeout(killTimer);
+  }
   rmSync(dir,{recursive:true,force:true,maxRetries:3});
 }

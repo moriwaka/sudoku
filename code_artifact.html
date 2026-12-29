@@ -33,7 +33,7 @@
       --primary-text: #3730a3;
       --user-text: #4f46e5;
       --given-text: #1f2937;
-      --answer-text: #0d9488;
+      --answer-text: #0f766e;
       --answer-bg: #effcf9;
       --hint-unit-bg: #e6f7f4;
       --hint-focus-bg: #fef3c7;
@@ -368,6 +368,10 @@
       box-shadow: 0 8px 18px -8px var(--primary);
     }
 
+    :root[data-theme="dark"] .btn-primary {
+      color: #0f1222;
+    }
+
     .btn-primary::after {
       content: "";
       position: absolute;
@@ -464,15 +468,16 @@
       background: var(--primary-soft);
       padding: 2px 12px;
       border-radius: 999px;
-      opacity: 0;
-      transform: translateY(4px);
-      transition: opacity 0.25s ease, transform 0.25s var(--ease-out);
     }
 
     .toast.show {
       display: inline-block;
-      opacity: 1;
-      transform: none;
+      animation: toastIn 0.25s var(--ease-out) both;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: none; }
     }
 
     .clear-banner {
@@ -1559,7 +1564,7 @@
           <span class="coord-chip">4</span><span class="coord-chip">5</span><span class="coord-chip">6</span>
           <span class="coord-chip">7</span><span class="coord-chip">8</span><span class="coord-chip">9</span>
         </div>
-        <div id="board" class="board" aria-label="9かける9の数独盤面"></div>
+        <div id="board" class="board" role="group" aria-label="9かける9の数独盤面"></div>
         <svg id="hintOverlaySvg" class="hint-overlay-svg" viewBox="0 0 900 900" aria-hidden="true"></svg>
         <div id="pauseOverlay" class="pause-overlay">
           <p>一時停止中</p>
@@ -1619,6 +1624,7 @@
         <span><kbd>A</kbd>自動メモ切替</span>
         <span><kbd>Delete</kbd>消す</span>
         <span><kbd>Ctrl/Cmd+Z</kbd>戻す</span>
+        <span><kbd>Esc</kbd>解説・確認を閉じる</span>
       </div>
     </footer>
   </main>
@@ -3440,21 +3446,27 @@
               for (let c = 0; c < 9; c++) if (finMask & (1 << c)) finCols.push(c);
               const finBox = Math.floor(r2 / 3) * 3 + Math.floor(finCols[0] / 3);
               if (!finCols.every((c) => Math.floor(c / 3) === Math.floor(finCols[0] / 3))) continue;
-              const finCol = Math.floor(c1 / 3) === Math.floor(finCols[0] / 3) ? c1
-                : (Math.floor(c2 / 3) === Math.floor(finCols[0] / 3) ? c2 : -1);
-              if (finCol === -1) continue;
+              const finBaseCols = [c1, c2].filter((c) => Math.floor(c / 3) === Math.floor(finCols[0] / 3));
+              if (!finBaseCols.length) continue;
               const br0 = Math.floor(r2 / 3) * 3;
               const elims = detail ? [] : null;
+              const hitCols = detail ? [] : null;
               let changed = false;
-              for (let r = br0; r < br0 + 3; r++) {
-                if (r === rp.r || r === r2) continue;
-                const idx = r * 9 + finCol;
-                if (grid[idx] === 0 && (cands[idx] & bit)) {
-                  cands[idx] &= ~bit;
-                  if (!detail && cands[idx] === 0) return "contradiction";
-                  if (detail) elims.push({ idx, mask: bit });
-                  changed = true;
+              for (let fc = 0; fc < finBaseCols.length; fc++) {
+                const finCol = finBaseCols[fc];
+                let colChanged = false;
+                for (let r = br0; r < br0 + 3; r++) {
+                  if (r === rp.r || r === r2) continue;
+                  const idx = r * 9 + finCol;
+                  if (grid[idx] === 0 && (cands[idx] & bit)) {
+                    cands[idx] &= ~bit;
+                    if (!detail && cands[idx] === 0) return "contradiction";
+                    if (detail) elims.push({ idx, mask: bit });
+                    changed = true;
+                    colChanged = true;
+                  }
                 }
+                if (detail && colChanged) hitCols.push(finCol);
               }
               if (changed) {
                 if (detail) {
@@ -3471,7 +3483,7 @@
                   onStep({
                     statKey: "finnedXWing",
                     tech: "Finned X-Wing",
-                    text: `【Finned X-Wing】${formatRowName(rp.r)}と${formatRowName(r2)}で ${d} が${formatColName(c1)}・${formatColName(c2)}に揃い、${formatBoxName(finBox)}内にフィン（${finCells.map(formatCellPos).join("・")}）があるため、${formatBoxName(finBox)}内の${formatColName(finCol)}の他のマスから ${d} を除外できます。`,
+                    text: `【Finned X-Wing】${formatRowName(rp.r)}と${formatRowName(r2)}で ${d} が${formatColName(c1)}・${formatColName(c2)}に揃い、${formatBoxName(finBox)}内にフィン（${finCells.map(formatCellPos).join("・")}）があるため、${formatBoxName(finBox)}内の${hitCols.map(formatColName).join("・")}の他のマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(UNITS[rp.r].cells.concat(UNITS[r2].cells, UNITS[18 + finBox].cells))),
                     focusCells,
                     elimCells: elims.map((item) => item.idx),
@@ -3504,21 +3516,27 @@
               for (let r = 0; r < 9; r++) if (finMask & (1 << r)) finRows.push(r);
               const finBox = Math.floor(finRows[0] / 3) * 3 + Math.floor(c2 / 3);
               if (!finRows.every((r) => Math.floor(r / 3) === Math.floor(finRows[0] / 3))) continue;
-              const finRow = Math.floor(r1 / 3) === Math.floor(finRows[0] / 3) ? r1
-                : (Math.floor(r2 / 3) === Math.floor(finRows[0] / 3) ? r2 : -1);
-              if (finRow === -1) continue;
+              const finBaseRows = [r1, r2].filter((r) => Math.floor(r / 3) === Math.floor(finRows[0] / 3));
+              if (!finBaseRows.length) continue;
               const bc0 = Math.floor(c2 / 3) * 3;
               const elims = detail ? [] : null;
+              const hitRows = detail ? [] : null;
               let changed = false;
-              for (let c = bc0; c < bc0 + 3; c++) {
-                if (c === cp.c || c === c2) continue;
-                const idx = finRow * 9 + c;
-                if (grid[idx] === 0 && (cands[idx] & bit)) {
-                  cands[idx] &= ~bit;
-                  if (!detail && cands[idx] === 0) return "contradiction";
-                  if (detail) elims.push({ idx, mask: bit });
-                  changed = true;
+              for (let fr = 0; fr < finBaseRows.length; fr++) {
+                const finRow = finBaseRows[fr];
+                let rowChanged = false;
+                for (let c = bc0; c < bc0 + 3; c++) {
+                  if (c === cp.c || c === c2) continue;
+                  const idx = finRow * 9 + c;
+                  if (grid[idx] === 0 && (cands[idx] & bit)) {
+                    cands[idx] &= ~bit;
+                    if (!detail && cands[idx] === 0) return "contradiction";
+                    if (detail) elims.push({ idx, mask: bit });
+                    changed = true;
+                    rowChanged = true;
+                  }
                 }
+                if (detail && rowChanged) hitRows.push(finRow);
               }
               if (changed) {
                 if (detail) {
@@ -3535,7 +3553,7 @@
                   onStep({
                     statKey: "finnedXWing",
                     tech: "Finned X-Wing",
-                    text: `【Finned X-Wing】${formatColName(cp.c)}と${formatColName(c2)}で ${d} が${formatRowName(r1)}・${formatRowName(r2)}に揃い、${formatBoxName(finBox)}内にフィン（${finCells.map(formatCellPos).join("・")}）があるため、${formatBoxName(finBox)}内の${formatRowName(finRow)}の他のマスから ${d} を除外できます。`,
+                    text: `【Finned X-Wing】${formatColName(cp.c)}と${formatColName(c2)}で ${d} が${formatRowName(r1)}・${formatRowName(r2)}に揃い、${formatBoxName(finBox)}内にフィン（${finCells.map(formatCellPos).join("・")}）があるため、${formatBoxName(finBox)}内の${hitRows.map(formatRowName).join("・")}の他のマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(UNITS[9 + cp.c].cells.concat(UNITS[9 + c2].cells, UNITS[18 + finBox].cells))),
                     focusCells,
                     elimCells: elims.map((item) => item.idx),
@@ -3783,27 +3801,44 @@
             }
             if (trueCount === 1) {
               const keepBit = 1 << (trueDigit - 1);
-              const removed = cands[bugIdx] & ~keepBit;
-              cands[bugIdx] = keepBit;
-              if (detail) {
-                const depSpecs = [];
-                for (let i = 0; i < 81; i++) {
-                  if (grid[i] === 0) depSpecs.push({ idx: i, mask: ALL_CANDS & ~(i === bugIdx ? (keepBit | removed) : cands[i]) });
+              let validBug = true;
+              for (let u = 0; u < 27 && validBug; u++) {
+                const cells = UNITS[u].cells;
+                for (let d = 1; d <= 9; d++) {
+                  const bit = 1 << (d - 1);
+                  let cnt = 0;
+                  for (let k = 0; k < 9; k++) {
+                    const idx = cells[k];
+                    if (grid[idx] !== 0) continue;
+                    const mask = idx === bugIdx ? (cands[idx] & ~keepBit) : cands[idx];
+                    if (mask & bit) cnt++;
+                  }
+                  if (cnt !== 0 && cnt !== 2) { validBug = false; break; }
                 }
-                onStep({
-                  statKey: "bugPlusOne",
-                  tech: "BUG+1",
-                  text: `【BUG+1】${formatCellPos(bugIdx)} 以外の空きマスがすべて候補2個（二値）のため、唯一解を保つには行・列・ブロックのすべてで3回現れる ${trueDigit} が ${formatCellPos(bugIdx)} に入り、他の候補（${maskToDigits(removed).join("・")}）を除外できます。`,
-                  unitCells: Array.from(new Set(bugUnits[0].concat(bugUnits[1], bugUnits[2]))),
-                  focusCells: [bugIdx],
-                  elimCells: [bugIdx],
-                  elims: [{ idx: bugIdx, mask: removed }],
-                  keepCands: [{ idx: bugIdx, mask: keepBit }],
-                  visual: { kind: "bugPlusOne", target: bugIdx, digit: trueDigit },
-                  depSpecs
-                });
               }
-              return "bugPlusOne";
+              if (validBug) {
+                const removed = cands[bugIdx] & ~keepBit;
+                cands[bugIdx] = keepBit;
+                if (detail) {
+                  const depSpecs = [];
+                  for (let i = 0; i < 81; i++) {
+                    if (grid[i] === 0) depSpecs.push({ idx: i, mask: ALL_CANDS & ~(i === bugIdx ? (keepBit | removed) : cands[i]) });
+                  }
+                  onStep({
+                    statKey: "bugPlusOne",
+                    tech: "BUG+1",
+                    text: `【BUG+1】${formatCellPos(bugIdx)} 以外の空きマスがすべて候補2個（二値）のため、唯一解を保つには行・列・ブロックのすべてで3回現れる ${trueDigit} が ${formatCellPos(bugIdx)} に入り、他の候補（${maskToDigits(removed).join("・")}）を除外できます。`,
+                    unitCells: Array.from(new Set(bugUnits[0].concat(bugUnits[1], bugUnits[2]))),
+                    focusCells: [bugIdx],
+                    elimCells: [bugIdx],
+                    elims: [{ idx: bugIdx, mask: removed }],
+                    keepCands: [{ idx: bugIdx, mask: keepBit }],
+                    visual: { kind: "bugPlusOne", target: bugIdx, digit: trueDigit },
+                    depSpecs
+                  });
+                }
+                return "bugPlusOne";
+              }
             }
           }
         }
@@ -4157,7 +4192,11 @@
 
       function validatePuzzle(puzzle, budget) {
         const deadline = performance.now() + budget;
-        return countSolutions(puzzle, 2, deadline) === 1 ? evaluatePuzzle(puzzle, deadline) : null;
+        try {
+          return countSolutions(puzzle, 2, deadline) === 1 ? evaluatePuzzle(puzzle, deadline) : null;
+        } catch {
+          return null;
+        }
       }
 
       if (typeof document === "undefined") {
@@ -4326,10 +4365,15 @@
       function toggleTheme() {
         const next = currentTheme() === "dark" ? "light" : "dark";
         const root = document.documentElement;
-        root.classList.add("theme-switching");
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!reduceMotion) root.classList.add("theme-switching");
         root.setAttribute("data-theme", next);
         if (themeSwitchTimer) clearTimeout(themeSwitchTimer);
-        themeSwitchTimer = setTimeout(() => root.classList.remove("theme-switching"), 400);
+        if (!reduceMotion) {
+          themeSwitchTimer = setTimeout(() => root.classList.remove("theme-switching"), 400);
+        } else {
+          root.classList.remove("theme-switching");
+        }
         try {
           localStorage.setItem(THEME_KEY, next);
         } catch (err) {
@@ -4354,12 +4398,6 @@
           const AC = window.AudioContext || window.webkitAudioContext;
           if (!AC) return null;
           audioCtx = new AC();
-        }
-        if (audioCtx.state === "suspended") {
-          // Firefox rejects pending resumes on navigation. Retry on the next sound.
-          audioCtx.resume().catch(err => {
-            if (err.name !== "InvalidStateError") console.warn("効果音を再開できませんでした", err);
-          });
         }
         return audioCtx;
       }
@@ -4394,7 +4432,19 @@
       function playSound(effect, count) {
         try {
           const ctx = getAudio();
-          if (ctx) effect(ctx, count);
+          if (!ctx) return;
+          if (ctx.state === "suspended") {
+            // Firefox rejects pending resumes on navigation. Retry on the next sound.
+            ctx.resume().then(() => {
+              if (soundOn && ctx.state === "running") {
+                try { effect(ctx, count); } catch (err) { console.warn("効果音を再生できませんでした", err); }
+              }
+            }).catch(err => {
+              if (err?.name !== "InvalidStateError") console.warn("効果音を再開できませんでした", err);
+            });
+            return;
+          }
+          effect(ctx, count);
         } catch (err) {
           console.warn("効果音を再生できませんでした", err);
         }
@@ -4657,10 +4707,16 @@
         // On non-secure origins, serialize synchronous actions in a shared
         // read/write transaction. Never retry an action after it has run.
         lockDatabase ??= new Promise((resolve, reject) => {
+          let settled = false;
           const request = indexedDB.open(STORAGE_KEY + "_locks", 1);
           request.onupgradeneeded = () => request.result.createObjectStore("mutex");
           request.onsuccess = () => {
             const db = request.result;
+            if (settled) {
+              db.close();
+              return;
+            }
+            settled = true;
             db.onclose = () => { lockDatabase = null; };
             db.onversionchange = () => {
               db.close();
@@ -4668,8 +4724,16 @@
             };
             resolve(db);
           };
-          request.onerror = () => reject(request.error);
-          request.onblocked = () => reject(new DOMException("Lock database blocked", "AbortError"));
+          request.onerror = () => {
+            if (settled) return;
+            settled = true;
+            reject(request.error);
+          };
+          request.onblocked = () => {
+            if (settled) return;
+            settled = true;
+            reject(new DOMException("Lock database blocked", "AbortError"));
+          };
         }).catch(err => {
           lockDatabase = null;
           throw err;
@@ -4839,9 +4903,13 @@
         }
       }
 
+      let retryingSave = false;
       keepLocal.onclick = () => {
+        if (retryingSave || generating) return;
         if (retryMetadata) {
           const retry = retryMetadata;
+          retryingSave = true;
+          renderBoard();
           queueWrite(() => {
             // A queued edit may already have replaced this warning.
             if (retryMetadata !== retry) return;
@@ -4861,7 +4929,10 @@
               } catch { clockReadable = false; }
             }
             saveMetadata(id, retry, clockReadable);
-          }, true, () => { /* Keep the original warning and retry scope. */ });
+          }, true, () => { /* Keep the original warning and retry scope. */ }).finally(() => {
+            retryingSave = false;
+            renderBoard();
+          });
           return;
         }
         let expected;
@@ -4873,8 +4944,13 @@
           if (!confirm("復元できなかった保存データを、このタブの内容で上書きしますか？")) return;
           expected = unreadableRevision;
         }
+        retryingSave = true;
+        renderBoard();
         updateClock();
-        saveProgress(true, expected).then(renderBoard);
+        saveProgress(true, expected).finally(() => {
+          retryingSave = false;
+          renderBoard();
+        });
       };
       loadOther.onclick = () => {
         if (confirm("このタブの未保存の変更を破棄して、保存済みの内容を開きますか？")) {
@@ -5926,54 +6002,72 @@
         }
       }
 
+      let renderedHintExp = null;
+      let renderedLegendKey = "";
       function renderHintExplanation(overlay) {
         const exp = state.hintExplanation;
         if (!exp || state.showAnswer || state.paused) {
+          renderedHintExp = null;
+          renderedLegendKey = "";
           hintExplainBoxEl.classList.remove("visible", "warning");
           hintExplainFooterEl.hidden = true;
           return;
         }
-        hintExplainTitleEl.textContent = exp.title;
-        hintTechBadgeEl.textContent = exp.technique;
-        hintExplainStepsEl.innerHTML = "";
         const details = exp.stepDetails || [];
         const activeStep = typeof exp.activeStep === "number" ? exp.activeStep : -1;
-        if (exp.steps && exp.steps.length > 0) {
-          hintExplainStepsEl.style.display = "block";
-          exp.steps.forEach((stepText, idx) => {
-            const li = document.createElement("li");
-            if (details[idx]) {
-              const btn = document.createElement("button");
-              btn.type = "button";
-              btn.className = "hint-step-btn" + (activeStep === idx ? " active" : "");
-              btn.setAttribute("aria-pressed", String(activeStep === idx));
-              btn.textContent = stepText;
-              btn.addEventListener("click", () => {
-                if (!state.hintExplanation) return;
-                state.hintExplanation.activeStep = state.hintExplanation.activeStep === idx ? -1 : idx;
-                renderBoard();
-              });
-              li.appendChild(btn);
-            } else {
-              li.textContent = stepText;
-            }
-            hintExplainStepsEl.appendChild(li);
-          });
+        if (renderedHintExp !== exp) {
+          renderedHintExp = exp;
+          if (hintExplainTitleEl.textContent !== exp.title) hintExplainTitleEl.textContent = exp.title;
+          if (hintTechBadgeEl.textContent !== exp.technique) hintTechBadgeEl.textContent = exp.technique;
+          hintExplainStepsEl.innerHTML = "";
+          if (exp.steps && exp.steps.length > 0) {
+            hintExplainStepsEl.style.display = "block";
+            exp.steps.forEach((stepText, idx) => {
+              const li = document.createElement("li");
+              if (details[idx]) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "hint-step-btn" + (activeStep === idx ? " active" : "");
+                btn.dataset.stepIdx = String(idx);
+                btn.setAttribute("aria-pressed", String(activeStep === idx));
+                btn.textContent = stepText;
+                btn.addEventListener("click", () => {
+                  if (!state.hintExplanation) return;
+                  state.hintExplanation.activeStep = state.hintExplanation.activeStep === idx ? -1 : idx;
+                  renderBoard();
+                });
+                li.appendChild(btn);
+              } else {
+                li.textContent = stepText;
+              }
+              hintExplainStepsEl.appendChild(li);
+            });
+          } else {
+            hintExplainStepsEl.style.display = "none";
+          }
+          if (hintExplainSummaryEl.textContent !== exp.summary) hintExplainSummaryEl.textContent = exp.summary;
         } else {
-          hintExplainStepsEl.style.display = "none";
+          hintExplainStepsEl.querySelectorAll(".hint-step-btn").forEach((btn) => {
+            const isActive = Number(btn.dataset.stepIdx) === activeStep;
+            btn.classList.toggle("active", isActive);
+            btn.setAttribute("aria-pressed", String(isActive));
+          });
         }
-        hintExplainSummaryEl.textContent = exp.summary;
 
         // 凡例とアクションボタン（プレビュー中の「この1手を入れる」、ステップ確認中の「結論を見る」）
-        hintLegendEl.replaceChildren();
         const isPreview = exp.stage === "preview";
         const showConclusion = !exp.isWarning && activeStep >= 0;
+        const items = [];
         if (overlay && !exp.isWarning) {
-          const items = [];
           if (overlay.target >= 0) items.push(["target", "注目マス"]);
           if (overlay.focusSet.size > 0) items.push(["focus", "根拠"]);
           if (overlay.elimSet.size > 0) items.push(["elim", "除外"]);
           if (overlay.unitSet.size > 0) items.push(["unit", "範囲"]);
+        }
+        const legendKey = items.map(([cls]) => cls).join(",");
+        if (renderedLegendKey !== legendKey) {
+          renderedLegendKey = legendKey;
+          hintLegendEl.replaceChildren();
           items.forEach(([cls, text]) => {
             const span = document.createElement("span");
             span.className = "hint-legend-item";
@@ -6060,7 +6154,7 @@
 
         const hint = findLogicalHint(state.userBoard, state.selectedIdx, getHintMemoMasks());
         if (!hint) {
-          showToast("すでにすべてのマスが正解です！");
+          showToast(state.userBoard.includes(0) ? "現在の盤面から次の1手を導けませんでした" : "すでにすべてのマスが正解です！");
           return;
         }
 
@@ -6097,7 +6191,7 @@
           ? state.hintExplanation.pendingHint
           : findLogicalHint(state.userBoard, state.selectedIdx, getHintMemoMasks());
         if (!hint) {
-          showToast("すでにすべてのマスが正解です！");
+          showToast(state.userBoard.includes(0) ? "現在の盤面から次の1手を導けませんでした" : "すでにすべてのマスが正解です！");
           return;
         }
 
@@ -6244,6 +6338,9 @@
           const r = Math.floor(i / 9);
           const c = i % 9;
           const cell = boardEl.children[i] || document.createElement("button");
+          const prevFx = cell.classList.contains("fx-hint") ? "fx-hint"
+            : cell.classList.contains("fx-shake") ? "fx-shake"
+            : cell.classList.contains("fx-pop") ? "fx-pop" : "";
           cell.type = "button";
           cell.className = "cell";
           cell.setAttribute("data-idx", String(i));
@@ -6327,13 +6424,16 @@
             cell.classList.add("fx-enter");
             cell.style.setProperty("--d", `${(r + c) * 22}ms`);
           } else if (i === fx.hint) {
+            if (prevFx === "fx-hint") void cell.offsetWidth;
             cell.classList.add("fx-hint");
           } else if (i === fx.shake) {
+            if (prevFx === "fx-shake") void cell.offsetWidth;
             cell.classList.add("fx-shake");
           } else if (fx.wave.has(i)) {
             cell.classList.add("fx-wave");
             cell.style.setProperty("--d", `${fx.wave.get(i)}ms`);
           } else if (i === fx.pop) {
+            if (prevFx === "fx-pop") void cell.offsetWidth;
             cell.classList.add("fx-pop");
           }
 
@@ -6367,7 +6467,7 @@
         const busy = generating || blocked;
         boardEl.inert = state.paused || busy || !hasBoard;
         savedGames.inert = busy;
-        keepLocal.disabled = loadOther.disabled = generating;
+        keepLocal.disabled = loadOther.disabled = generating || retryingSave;
         copyBtn.disabled = shareUrlBtn.disabled = generating || !hasBoard;
         restartBtn.disabled = busy || !hasBoard || unreadableRevision !== null;
         generateBtn.disabled = busy;
@@ -6435,6 +6535,7 @@
         fraction = 0;
         lastTick = performance.now();
         prevCleared = null;
+        prevNumCounts = null;
         checkCompletion();
         syncUrlHash();
         if (!result.userBoard) saveProgress();
@@ -6537,6 +6638,7 @@
       };
 
       restartBtn.onclick = () => {
+        if (generating || blocked || switchingPuzzle) return;
         if (!confirm("この問題の入力・メモ・成績を消して最初からやり直しますか？")) return;
         generating = true;
         renderBoard();
@@ -6605,8 +6707,9 @@
             if (!result) throw new Error("Generation returned null");
             updateClock();
             await saveProgress(false);
-            try { history.pushState(null, "", "#p=" + result.puzzle.join("") + "&l=" + result.evaluation.grade); } catch {}
-            openPuzzle(await loadSavedProgress(result.puzzle.join(""), result.evaluation) || result);
+            const loaded = await loadSavedProgress(result.puzzle.join(""), result.evaluation) || result;
+            try { history.pushState(null, "", "#p=" + loaded.puzzle.join("") + "&l=" + loaded.evaluation.grade); } catch {}
+            openPuzzle(loaded);
             await pendingSave;
             if (state.level !== level) showToast("指定の難易度を生成できず、" + DIFFICULTY_META[state.level].label + "を表示しています");
           } catch {
@@ -6616,6 +6719,7 @@
             generating = false;
             renderBoard();
             generateBtn.textContent = originalLabel;
+            if (blocked) keepLocal.focus();
           }
         } finally {
           switchingPuzzle = false;
@@ -6710,27 +6814,35 @@
         else if (shared && !saved) showToast("共有URLの問題を読み込みました");
       }
 
+      let handlingHashChange = false;
       window.addEventListener("hashchange", async () => {
+        if (leaving || handlingHashChange) return;
         if (activeEntryKey && window.navigation?.currentEntry?.key === activeEntryKey) return;
-        do { await pendingSave; } while (pendingEdits);
-        if (!confirmDiscardUnsaved()) {
-          // Traverse back to the original entry without discarding forward history.
-          if (activeEntryKey) {
-            try {
-              await window.navigation.traverseTo(activeEntryKey).finished;
-              return;
-            } catch { /* Entry no longer available. */ }
+        handlingHashChange = true;
+        try {
+          do { await pendingSave; } while (pendingEdits);
+          if (leaving || (activeEntryKey && window.navigation?.currentEntry?.key === activeEntryKey)) return;
+          if (!confirmDiscardUnsaved()) {
+            // Traverse back to the original entry without discarding forward history.
+            if (activeEntryKey) {
+              try {
+                await window.navigation.traverseTo(activeEntryKey).finished;
+                return;
+              } catch { /* Entry no longer available. */ }
+            }
+            try { history.pushState(null, "", buildShareHash()); } catch {}
+            activeEntryKey = window.navigation?.currentEntry?.key;
+            return;
           }
-          history.pushState(null, "", buildShareHash());
-          activeEntryKey = window.navigation?.currentEntry?.key;
-          return;
+          if (saveWarning.hidden && !blocked && !generating && state.puzzle.length === 81) {
+            updateClock();
+            await saveProgress(false);
+          }
+          leaving = true;
+          location.reload();
+        } finally {
+          handlingHashChange = false;
         }
-        if (saveWarning.hidden && !blocked && !generating && state.puzzle.length === 81) {
-          updateClock();
-          await saveProgress(false);
-        }
-        leaving = true;
-        location.reload();
       });
 
       // ===== イベント登録 =====
@@ -6794,15 +6906,26 @@
       eraseBtn.addEventListener("click", eraseSelectedCell);
       hintBtn.addEventListener("click", triggerHint);
       hintApplyBtn.addEventListener("click", applyHint);
-      hintConclusionBtn.addEventListener("click", () => {
-        if (!state.hintExplanation) return;
-        state.hintExplanation.activeStep = -1;
-        renderBoard();
-      });
-      hintCloseBtn.addEventListener("click", () => {
+      function closeHintExplanation() {
+        const hadFocus = hintExplainBoxEl.contains(document.activeElement);
         state.hintExplanation = null;
         renderBoard();
+        if (hadFocus) {
+          if (!hintBtn.disabled) hintBtn.focus({ preventScroll: true });
+          else boardEl.querySelector('[tabindex="0"]')?.focus({ preventScroll: true });
+        }
+      }
+      hintConclusionBtn.addEventListener("click", () => {
+        if (!state.hintExplanation) return;
+        const hadFocus = document.activeElement === hintConclusionBtn;
+        state.hintExplanation.activeStep = -1;
+        renderBoard();
+        if (hadFocus) {
+          if (!hintApplyBtn.hidden && !hintApplyBtn.disabled) hintApplyBtn.focus({ preventScroll: true });
+          else hintCloseBtn.focus({ preventScroll: true });
+        }
       });
+      hintCloseBtn.addEventListener("click", closeHintExplanation);
       checkBtn.addEventListener("click", runAnswerCheck);
 
       numButtons.forEach((btn) => {
@@ -6826,8 +6949,7 @@
         if (e.ctrlKey || e.metaKey || e.altKey || state.paused) return;
         if (e.key === "Escape" && state.hintExplanation && !state.showAnswer) {
           e.preventDefault();
-          state.hintExplanation = null;
-          renderBoard();
+          closeHintExplanation();
           return;
         }
         if (/^[1-9]$/.test(e.key)) {
