@@ -508,6 +508,20 @@ try {
       errorBox.textContent.includes('コピーに失敗');
   })()`),true);
   console.log('clipboard fallback cleanup OK');
+  assert.equal(await run(`(()=>{
+    const original=location.href;
+    let copied;
+    try {
+      history.replaceState(null,'','?private=1'+location.hash);
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{copied=t}}});
+      shareUrlBtn.click();
+      return copied===original;
+    } finally {
+      history.replaceState(null,'',original);
+      delete navigator.clipboard;
+    }
+  })()`),true);
+  console.log('share link excludes query parameters OK');
   await run('window.confirm=()=>true;restartBtn.click()');
   await run('game.applyHint()');
   assert.equal(await run(`(async()=>{
@@ -526,6 +540,28 @@ try {
   })()`),true);
   await run('keepLocal.click()');
   console.log('failed restart preserves board and clock OK');
+  assert.equal(await run(`(async()=>{
+    const s=game.state, id=s.puzzle.join('');
+    const key=game.STORAGE_KEY+'_time:'+id;
+    const newer=JSON.stringify({epoch:s.clockEpoch,seconds:321});
+    localStorage.setItem(key,newer);
+    const read=Storage.prototype.getItem;
+    try {
+      Storage.prototype.getItem=function(k) {
+        if(k===key) throw new DOMException('Clock unavailable','UnknownError');
+        return read.call(this,k);
+      };
+      game.applyHint();
+      await game.idle();
+      const saved=JSON.parse(localStorage.getItem(game.prefix+id));
+      if(saved.hintsUsed!==2 || saved.userBoard.join('')!==s.userBoard.join('') ||
+         saveWarning.hidden || read.call(localStorage,key)!==newer) return false;
+    } finally { Storage.prototype.getItem=read; }
+    keepLocal.click();
+    await game.idle();
+    return saveWarning.hidden && s.elapsedSeconds>=321;
+  })()`),true);
+  console.log('clock read failure allows edits and preserves newer time OK');
 
   assert.equal(await run(`(async()=>{
     const s=game.state, id=s.puzzle.join('');
@@ -1025,14 +1061,17 @@ try {
     const legacyPuzzle = Array.from(legacyId, Number);
     const legacyKey = game.prefix + legacyId;
     localStorage.setItem(legacyKey, JSON.stringify({ puzzle: legacyPuzzle, userBoard: legacyPuzzle, level: 'simple', updatedAt: 1, elapsedSeconds: 5 }));
+    const wrongKey=game.prefix+'0'.repeat(81);
+    localStorage.setItem(wrongKey,JSON.stringify({puzzle:Array(81).fill(0),userBoard:Array(81).fill(1)}));
     savedGames.open = false;
     savedGames.open = true;
     await new Promise(r => setTimeout(r, 50));
+    localStorage.removeItem(wrongKey);
     const texts = Array.from(savedList.querySelectorAll('button')).map(b => b.textContent);
     localStorage.removeItem(key);
     localStorage.removeItem(legacyKey);
     savedGames.open = false;
-    return texts.includes('残り 80 マス · 00:00') && texts.some(t => t.startsWith('初級 · 残り 80 マス · 00:05'));
+    return texts.includes('誤りあり · 00:00') && texts.includes('残り 80 マス · 00:00') && texts.some(t => t.startsWith('初級 · 残り 80 マス · 00:05'));
   })()`), true);
   console.log('empty board, redo shortcut, worker revoke and history label OK');
   await run(`localStorage.setItem(game.prefix+game.state.puzzle.join(''),'{');window.leaving=true`);

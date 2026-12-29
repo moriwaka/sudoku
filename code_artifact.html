@@ -4738,11 +4738,12 @@
         const key = prefix + id;
         // Timer updates never rewrite the board or change its revision.
         if (!activate) {
+          if (snapshot === null) return;
           try {
             if (localStorage.getItem(key) === snapshot && state.elapsedSeconds > readTime(id, state.clockEpoch)) {
               writeTime(id, state.clockEpoch, state.elapsedSeconds);
             }
-          } catch { warnSave("経過時間を保存できません。"); }
+          } catch { if (saveWarning.hidden) warnSave("経過時間を保存できません。"); }
           return;
         }
         try {
@@ -4758,7 +4759,12 @@
             return;
           }
           // Another tab may have advanced the clock without editing the board.
-          const savedTime = restart ? 0 : readTime(id, state.clockEpoch);
+          let savedTime = 0;
+          let clockReadable = true;
+          if (!restart) {
+            try { savedTime = readTime(id, state.clockEpoch); }
+            catch { clockReadable = false; }
+          }
           if (savedTime > state.elapsedSeconds) {
             state.elapsedSeconds = savedTime;
             renderBoard();
@@ -4794,9 +4800,11 @@
             try { sessionStorage.removeItem("paused:" + id); } catch {}
             openPuzzle({ ...payload, solution: state.solution, evaluation: state.evaluation });
           }
-          writeTime(id, payload.clockEpoch, payload.elapsedSeconds);
+          // Preserve a possibly newer shared clock when only its read failed.
+          if (clockReadable) writeTime(id, payload.clockEpoch, payload.elapsedSeconds);
           localStorage.setItem(latestKey, id);
-          saveWarning.hidden = true;
+          if (clockReadable) saveWarning.hidden = true;
+          else warnSave("盤面は保存しましたが、経過時間を同期できません。");
         } catch (err) {
           warnSave(err.name === "QuotaExceededError" ? "保存容量が不足しています。変更は未保存です。" :
             "進捗を保存できません。ページを閉じると変更が失われる場合があります。", blocked);
@@ -6436,7 +6444,8 @@
             if (game.id === state.puzzle.join("")) continue;
             const btn = document.createElement("button");
             btn.className = "mini-btn";
-            const progress = game.cleared ? "クリア済み" : "残り " + game.userBoard.filter(v => !v).length + " マス";
+            const remaining = game.userBoard.filter(v => !v).length;
+            const progress = game.cleared ? "クリア済み" : remaining ? "残り " + remaining + " マス" : "誤りあり";
             const date = game.updatedAt ? new Date(game.updatedAt).toLocaleString("ja-JP") : "";
             btn.textContent = [DIFFICULTY_META[normalizeLevel(game.level)]?.label, progress, formatTime(game.time), date].filter(Boolean).join(" · ");
             if (game.damagedNotes) btn.textContent += " · 一部のメモを復元できません";
@@ -6585,9 +6594,12 @@
       }
 
       function copyShareUrl() {
-        const base = window.location.href.split("#")[0];
-        const shareUrl = base + buildShareHash();
-        copyTextSafe(shareUrl, "共有URLをコピーしました");
+        const url = new URL(location.href);
+        url.search = "";
+        url.username = "";
+        url.password = "";
+        url.hash = buildShareHash();
+        copyTextSafe(url.href, "共有URLをコピーしました");
       }
 
       // ===== 起動時の復元（URL共有 ＞ 自動保存 ＞ 新規生成） =====
