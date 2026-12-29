@@ -674,7 +674,14 @@ try {
     if (s.userBoard.join('') !== savedBoard || s.hintsUsed !== beforeHints) throw Error('preview mutated board');
     if (s.hintExplanation?.stage !== 'preview' || hintBtn.textContent !== 'この1手を入れる' || hintApplyBtn.hidden) throw Error('preview ui');
     if (!boardWrap.classList.contains('hint-coords') || board.querySelectorAll('.hint-target').length !== 1) throw Error('preview highlight');
+    if (!hintOverlaySvg.classList.contains('visible') || getComputedStyle(hintOverlaySvg).pointerEvents !== 'none') throw Error('preview overlay');
     if (document.documentElement.scrollWidth > 320) throw Error('coord overflow');
+    const colTexts = [...document.querySelectorAll('#coordCols .coord-chip')].map(c => c.textContent).join('');
+    const rowTexts = [...document.querySelectorAll('#coordRows .coord-chip')].map(c => c.textContent).join('');
+    if (colTexts !== 'ABCDEFGHI' || rowTexts !== '123456789') throw Error('coord labels');
+    const a1Label = board.querySelector('.cell[data-idx="0"]').getAttribute('aria-label');
+    const c3Label = board.querySelector('.cell[data-idx="20"]').getAttribute('aria-label');
+    if (!a1Label.startsWith('A1、') || !c3Label.startsWith('C3、')) throw Error('cell coord label');
     const chips = [...document.querySelectorAll('.coord-chip')];
     if (chips.some(c => { const r = c.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.top < 0; })) throw Error('coord clipped');
     if (numpad.getBoundingClientRect().bottom > innerHeight || board.getBoundingClientRect().top < 0 ||
@@ -686,12 +693,21 @@ try {
     memoToggleBtn.click();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     if (s.hintExplanation || boardWrap.classList.contains('hint-coords') || hintBtn.textContent !== '1手ヒント') throw Error('esc close');
+    if (hintOverlaySvg.classList.contains('visible') || hintOverlaySvg.childElementCount !== 0) throw Error('esc overlay clear');
+    // オーバーレイ消去後にセル操作・入力が問題なく行えることを確認
+    const opIdx = s.userBoard.indexOf(0);
+    const opCell = board.querySelector('.cell[data-idx="' + opIdx + '"]');
+    opCell.click();
+    if (s.selectedIdx !== opIdx) throw Error('post-close select');
+    game.inputNumber(s.solution[opIdx]);
+    if (s.userBoard[opIdx] !== s.solution[opIdx]) throw Error('post-close input');
+    game.undoLastMove();
     hintBtn.click();
     hintApplyBtn.click();
     if (s.hintsUsed !== beforeHints + 1 || s.hintExplanation?.stage !== 'applied' || !hintApplyBtn.hidden || hintBtn.textContent !== '1手ヒント') throw Error('apply stage');
-    if (!boardWrap.classList.contains('hint-coords')) throw Error('applied highlight missing');
+    if (!boardWrap.classList.contains('hint-coords') || !hintOverlaySvg.classList.contains('visible')) throw Error('applied highlight missing');
     pauseBtn.click();
-    if (boardWrap.classList.contains('hint-coords') || board.querySelector('.hint-target')) throw Error('pause hid highlight');
+    if (boardWrap.classList.contains('hint-coords') || board.querySelector('.hint-target') || hintOverlaySvg.classList.contains('visible') || hintOverlaySvg.childElementCount !== 0) throw Error('pause hid highlight');
     resumeOverlayBtn.click();
     game.undoLastMove();
     // 複数ステップのヒントでステップ切替ハイライトと結論ボタンを検証
@@ -798,7 +814,7 @@ try {
       if (!hint) throw Error('missing hint ${statKey}');
       if (hint.digit !== ev.solution[hint.target]) throw Error('hint digit mismatch');
       const detail = hint.stepDetails.find(d => d.tech === '${techLabel}');
-      if (!detail || !detail.focusCells.length || !detail.elimCells.length || !detail.unitCells.length) throw Error('step detail ${statKey}');
+      if (!detail || !detail.focusCells.length || !detail.elimCells.length || !detail.unitCells.length || !detail.visual || !detail.keepCands?.length) throw Error('step detail ${statKey}');
       if (!hint.steps.some(s => s.startsWith('【${techLabel}】'))) throw Error('step text ${statKey}');
       const uniqueTechs = [...new Set(hint.stepDetails.map(d => d.tech))];
       if (uniqueTechs.length <= 2 && !hint.technique.includes('${techLabel}')) throw Error('hint tech ' + hint.technique);
@@ -807,6 +823,49 @@ try {
     })()`), true);
   }
   console.log('advanced techniques (triples, X-Wing, XY/XYZ/W-Wing, Skyscraper, 2-String Kite, Swordfish) OK');
+
+  assert.equal(await run(`(async () => {
+    const s = game.state;
+    const prev = { puzzle: s.puzzle, solution: s.solution, userBoard: s.userBoard, memos: s.memos, autoMemo: s.autoMemo, autoMemoExcluded: s.autoMemoExcluded, hintMask: s.hintMask, selectedIdx: s.selectedIdx, hintExplanation: s.hintExplanation };
+    try {
+      const xwBoard = '005602010302509046760003052506107294000925060920006075100264587600351429254798631'.split('').map(Number);
+      const ev = await game.validateAsync(xwBoard);
+      s.puzzle = xwBoard.slice();
+      s.userBoard = xwBoard.slice();
+      s.solution = ev.solution;
+      s.memos = Array(81).fill(0);
+      s.autoMemo = true;
+      s.autoMemoExcluded = Array(81).fill(0);
+      s.hintMask = Array(81).fill(false);
+      s.selectedIdx = xwBoard.indexOf(0);
+      s.hintExplanation = null;
+      game.renderBoard();
+      hintBtn.click();
+      const xwStepIdx = s.hintExplanation.stepDetails.findIndex(d => d.tech === 'X-Wing');
+      if (xwStepIdx < 0) throw Error('no xwing step');
+      const stepBtns = [...hintExplainSteps.querySelectorAll('.hint-step-btn')];
+      stepBtns[xwStepIdx].click();
+      if (!hintOverlaySvg.classList.contains('visible') || hintOverlaySvg.dataset.kind !== 'xWing') throw Error('xwing overlay kind');
+      const xwText = s.hintExplanation.steps[xwStepIdx];
+      if (!xwText.includes('列A') || !xwText.includes('列I') || !xwText.includes('行1') || !xwText.includes('行5')) throw Error('xwing coord naming: ' + xwText);
+      if (hintOverlaySvg.querySelectorAll('.ho-xwing-rect').length !== 1) throw Error('xwing rect');
+      if (hintOverlaySvg.querySelectorAll('.ho-xwing-line').length !== 2) throw Error('xwing lines');
+      if (hintOverlaySvg.querySelectorAll('.ho-cand-circle').length !== 4) throw Error('xwing circles');
+      if (hintOverlaySvg.querySelectorAll('.ho-cand-strike').length < 1) throw Error('xwing strikes');
+      // オーバーレイ表示中でも盤面セルをクリックして選択変更できること
+      const otherEmpty = s.userBoard.findIndex((v, i) => v === 0 && i !== s.selectedIdx);
+      const rect = board.querySelector('.cell[data-idx="' + otherEmpty + '"]').getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      if (!hit || !board.contains(hit)) throw Error('overlay blocked pointer');
+      hintCloseBtn.click();
+      if (s.hintExplanation || hintOverlaySvg.classList.contains('visible') || hintOverlaySvg.childElementCount !== 0) throw Error('close btn overlay clear');
+      return true;
+    } finally {
+      Object.assign(s, prev);
+      game.renderBoard();
+    }
+  })()`), true);
+  console.log('X-Wing SVG overlay and pointer passthrough OK');
 
   assert.equal(await run(`(() => {
     const s = game.state;

@@ -41,6 +41,12 @@
       --hint-elim-bg: #ffe4e6;
       --hint-elim-line: #e11d48;
       --hint-target-bg: #ccfbf1;
+      --hint-overlay-frame: #1e40af;
+      --hint-overlay-unit: #6366f1;
+      --hint-overlay-weak: #64748b;
+      --hint-overlay-circle: #1d4ed8;
+      --hint-overlay-strike: #e11d48;
+      --hint-overlay-ghost: #334155;
       --selected-bg: #e0e3ff;
       --peer-bg: #f3f5fa;
       --same-num-bg: #d9dcff;
@@ -86,6 +92,12 @@
       --hint-elim-bg: #3f1824;
       --hint-elim-line: #fb7185;
       --hint-target-bg: #134e4a;
+      --hint-overlay-frame: #60a5fa;
+      --hint-overlay-unit: #818cf8;
+      --hint-overlay-weak: #94a3b8;
+      --hint-overlay-circle: #93c5fd;
+      --hint-overlay-strike: #fb7185;
+      --hint-overlay-ghost: #cbd5e1;
       --selected-bg: #343b74;
       --peer-bg: #232840;
       --same-num-bg: #2f3566;
@@ -727,7 +739,7 @@
       display: none;
       position: absolute;
       pointer-events: none;
-      z-index: 1;
+      z-index: 2;
     }
 
     .board-wrap.hint-coords .board-coords-cols,
@@ -805,6 +817,132 @@
       user-select: none;
     }
 
+    .hint-overlay-svg {
+      display: none;
+      position: absolute;
+      inset: 2.5px;
+      width: calc(100% - 5px);
+      height: calc(100% - 5px);
+      pointer-events: none;
+      z-index: 1;
+      overflow: visible;
+    }
+
+    .hint-overlay-svg.visible {
+      display: block;
+      animation: fade-in 0.2s ease both;
+    }
+
+    .ho-xwing-rect {
+      fill: none;
+      stroke: var(--hint-overlay-frame);
+      stroke-width: 7;
+      stroke-linejoin: round;
+      opacity: 0.9;
+    }
+
+    .ho-xwing-line {
+      fill: none;
+      stroke: var(--hint-overlay-frame);
+      stroke-width: 6;
+      stroke-linecap: round;
+      opacity: 0.78;
+    }
+
+    .ho-unit-frame {
+      fill: none;
+      stroke: var(--hint-overlay-unit);
+      stroke-width: 6;
+      stroke-linejoin: round;
+      opacity: 0.85;
+    }
+
+    .ho-unit-guide {
+      fill: none;
+      stroke: var(--hint-overlay-unit);
+      stroke-width: 3.5;
+      stroke-dasharray: 12 8;
+      stroke-linejoin: round;
+      opacity: 0.5;
+    }
+
+    .ho-strong-link {
+      fill: none;
+      stroke: var(--hint-overlay-frame);
+      stroke-width: 5.5;
+      stroke-linecap: round;
+      opacity: 0.85;
+    }
+
+    .ho-weak-link {
+      fill: none;
+      stroke: var(--hint-overlay-weak);
+      stroke-width: 4.5;
+      stroke-dasharray: 10 8;
+      stroke-linecap: round;
+      opacity: 0.8;
+    }
+
+    .ho-arrow {
+      fill: none;
+      stroke: var(--hint-overlay-frame);
+      stroke-width: 5;
+      stroke-linecap: round;
+      opacity: 0.82;
+    }
+
+    .ho-blocker-line {
+      fill: none;
+      stroke: var(--hint-focus-line);
+      stroke-width: 4;
+      stroke-dasharray: 10 8;
+      stroke-linecap: round;
+      opacity: 0.65;
+    }
+
+    .ho-pivot-ring {
+      fill: none;
+      stroke: var(--hint-overlay-frame);
+      stroke-width: 5;
+      opacity: 0.9;
+    }
+
+    .ho-warning-rect {
+      fill: none;
+      stroke: var(--hint-overlay-strike);
+      stroke-width: 7;
+      stroke-linejoin: round;
+      opacity: 0.92;
+    }
+
+    .ho-cand-circle {
+      fill: color-mix(in srgb, var(--hint-overlay-circle) 10%, transparent);
+      stroke: var(--hint-overlay-circle);
+      stroke-width: 4;
+    }
+
+    .ho-cand-strike {
+      fill: none;
+      stroke: var(--hint-overlay-strike);
+      stroke-width: 4.5;
+      stroke-linecap: round;
+    }
+
+    .ho-ghost-digit {
+      fill: var(--hint-overlay-ghost);
+      font-family: inherit;
+      font-size: 22px;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: central;
+      opacity: 0.85;
+    }
+
+    .ho-ghost-digit.elim {
+      fill: var(--hint-overlay-strike);
+      opacity: 0.78;
+    }
+
     .pause-overlay {
       display: none;
       position: absolute;
@@ -815,7 +953,7 @@
       justify-content: center;
       flex-direction: column;
       gap: 12px;
-      z-index: 2;
+      z-index: 3;
     }
 
     .pause-overlay.visible {
@@ -1396,9 +1534,9 @@
 
       <div id="boardWrap" class="board-wrap">
         <div id="coordCols" class="board-coords-cols" aria-hidden="true">
-          <span class="coord-chip">1</span><span class="coord-chip">2</span><span class="coord-chip">3</span>
-          <span class="coord-chip">4</span><span class="coord-chip">5</span><span class="coord-chip">6</span>
-          <span class="coord-chip">7</span><span class="coord-chip">8</span><span class="coord-chip">9</span>
+          <span class="coord-chip">A</span><span class="coord-chip">B</span><span class="coord-chip">C</span>
+          <span class="coord-chip">D</span><span class="coord-chip">E</span><span class="coord-chip">F</span>
+          <span class="coord-chip">G</span><span class="coord-chip">H</span><span class="coord-chip">I</span>
         </div>
         <div id="coordRows" class="board-coords-rows" aria-hidden="true">
           <span class="coord-chip">1</span><span class="coord-chip">2</span><span class="coord-chip">3</span>
@@ -1406,6 +1544,7 @@
           <span class="coord-chip">7</span><span class="coord-chip">8</span><span class="coord-chip">9</span>
         </div>
         <div id="board" class="board" aria-label="9かける9の数独盤面"></div>
+        <svg id="hintOverlaySvg" class="hint-overlay-svg" viewBox="0 0 900 900" aria-hidden="true"></svg>
         <div id="pauseOverlay" class="pause-overlay">
           <p>一時停止中</p>
           <button type="button" id="resumeOverlayBtn" class="btn btn-primary" style="grid-column:auto;padding:8px 18px;">再開する</button>
@@ -1540,8 +1679,18 @@
         "左下", "下段中央", "右下"
       ];
 
+      const COL_LABELS = "ABCDEFGHI";
+
+      function formatRowName(row) {
+        return `行${row + 1}`;
+      }
+
+      function formatColName(col) {
+        return `列${COL_LABELS[col]}`;
+      }
+
       function formatCellPos(idx) {
-        return `${Math.floor(idx / 9) + 1}行${(idx % 9) + 1}列`;
+        return `${COL_LABELS[idx % 9]}${Math.floor(idx / 9) + 1}`;
       }
 
       function formatBoxName(boxIdx) {
@@ -1549,8 +1698,8 @@
       }
 
       function formatUnitName(unit) {
-        if (unit.type === "row") return `第${unit.index + 1}行`;
-        if (unit.type === "col") return `第${unit.index + 1}列`;
+        if (unit.type === "row") return formatRowName(unit.index);
+        if (unit.type === "col") return formatColName(unit.index);
         return formatBoxName(unit.index);
       }
 
@@ -1667,6 +1816,8 @@
                     focusCells: [pairCells[a], pairCells[b]],
                     elimCells: elims.map((e) => e.idx),
                     elims,
+                    keepCands: [{ idx: pairCells[a], mask }, { idx: pairCells[b], mask }],
+                    visual: { kind: "unitGroup", unitIndex: u, focusCells: [pairCells[a], pairCells[b]] },
                     depSpecs: [{ idx: pairCells[a], mask: inv }, { idx: pairCells[b], mask: inv }]
                   });
                 }
@@ -1724,11 +1875,13 @@
                   onStep({
                     statKey: "pointing",
                     tech: "ポインティング",
-                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${row + 1}行だけに並んでいるため、第${row + 1}行の他のブロックのマスから ${d} を除外できます。`,
+                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が${formatRowName(row)}だけに並んでいるため、${formatRowName(row)}の他のブロックのマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(boxCells.concat(rowCells))),
                     focusCells,
                     elimCells: elims.map((e) => e.idx),
                     elims,
+                    keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                    visual: { kind: "pointing", box: b, lineUnitIndex: row, focusCells, digit: d },
                     depSpecs
                   });
                 }
@@ -1762,11 +1915,13 @@
                   onStep({
                     statKey: "pointing",
                     tech: "ポインティング",
-                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が第${col + 1}列だけに並んでいるため、第${col + 1}列の他のブロックのマスから ${d} を除外できます。`,
+                    text: `【ポインティング】${formatBoxName(b)}で ${d} の候補が${formatColName(col)}だけに並んでいるため、${formatColName(col)}の他のブロックのマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(boxCells.concat(colCells))),
                     focusCells,
                     elimCells: elims.map((e) => e.idx),
                     elims,
+                    keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                    visual: { kind: "pointing", box: b, lineUnitIndex: 9 + col, focusCells, digit: d },
                     depSpecs
                   });
                 }
@@ -1827,6 +1982,8 @@
                     focusCells,
                     elimCells: elims.map((e) => e.idx),
                     elims,
+                    keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                    visual: { kind: "boxLine", lineUnitIndex: u, box, focusCells, digit: d },
                     depSpecs
                   });
                 }
@@ -1886,6 +2043,8 @@
                   focusCells: [p1.a, p1.b],
                   elimCells: elims.map((e) => e.idx),
                   elims,
+                  keepCands: [{ idx: p1.a, mask: keepMask }, { idx: p1.b, mask: keepMask }],
+                  visual: { kind: "unitGroup", unitIndex: u, focusCells: [p1.a, p1.b] },
                   depSpecs
                 });
               }
@@ -1940,6 +2099,8 @@
                       focusCells: [c1, c2, c3],
                       elimCells: elims.map((e) => e.idx),
                       elims,
+                      keepCands: [c1, c2, c3].map((idx) => ({ idx, mask: cands[idx] & unionMask })),
+                      visual: { kind: "unitGroup", unitIndex: u, focusCells: [c1, c2, c3] },
                       depSpecs: [{ idx: c1, mask: inv }, { idx: c2, mask: inv }, { idx: c3, mask: inv }]
                     });
                   }
@@ -2010,6 +2171,8 @@
                       focusCells: tripleCells,
                       elimCells: elims.map((e) => e.idx),
                       elims,
+                      keepCands: tripleCells.map((idx) => ({ idx, mask: cands[idx] & keepMask })),
+                      visual: { kind: "unitGroup", unitIndex: u, focusCells: tripleCells },
                       depSpecs
                     });
                   }
@@ -2065,14 +2228,17 @@
                       }
                     }
                   }
+                  const xFocus = [p1.r * 9 + p1.c1, p1.r * 9 + p1.c2, p2.r * 9 + p1.c1, p2.r * 9 + p1.c2];
                   onStep({
                     statKey: "xWing",
                     tech: "X-Wing",
-                    text: `【X-Wing】第${p1.r + 1}行と第${p2.r + 1}行で ${d} の候補がどちらも第${p1.c1 + 1}列・第${p1.c2 + 1}列の2マスだけなので、第${p1.c1 + 1}列・第${p1.c2 + 1}列の他のマスから ${d} を除外できます。`,
+                    text: `【X-Wing】${formatRowName(p1.r)}と${formatRowName(p2.r)}で ${d} の候補がどちらも${formatColName(p1.c1)}・${formatColName(p1.c2)}の2マスだけなので、${formatColName(p1.c1)}・${formatColName(p1.c2)}の他のマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(UNITS[p1.r].cells.concat(UNITS[p2.r].cells, UNITS[9 + p1.c1].cells, UNITS[9 + p1.c2].cells))),
-                    focusCells: [p1.r * 9 + p1.c1, p1.r * 9 + p1.c2, p2.r * 9 + p1.c1, p2.r * 9 + p1.c2],
+                    focusCells: xFocus,
                     elimCells: elims.map((e) => e.idx),
                     elims,
+                    keepCands: xFocus.map((idx) => ({ idx, mask: bit })),
+                    visual: { kind: "xWing", orientation: "row", rows: [p1.r, p2.r], cols: [p1.c1, p1.c2], digit: d },
                     depSpecs
                   });
                 }
@@ -2123,14 +2289,17 @@
                       }
                     }
                   }
+                  const xFocus = [p1.r1 * 9 + p1.c, p1.r2 * 9 + p1.c, p1.r1 * 9 + p2.c, p1.r2 * 9 + p2.c];
                   onStep({
                     statKey: "xWing",
                     tech: "X-Wing",
-                    text: `【X-Wing】第${p1.c + 1}列と第${p2.c + 1}列で ${d} の候補がどちらも第${p1.r1 + 1}行・第${p1.r2 + 1}行の2マスだけなので、第${p1.r1 + 1}行・第${p1.r2 + 1}行の他のマスから ${d} を除外できます。`,
+                    text: `【X-Wing】${formatColName(p1.c)}と${formatColName(p2.c)}で ${d} の候補がどちらも${formatRowName(p1.r1)}・${formatRowName(p1.r2)}の2マスだけなので、${formatRowName(p1.r1)}・${formatRowName(p1.r2)}の他のマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(UNITS[9 + p1.c].cells.concat(UNITS[9 + p2.c].cells, UNITS[p1.r1].cells, UNITS[p1.r2].cells))),
-                    focusCells: [p1.r1 * 9 + p1.c, p1.r2 * 9 + p1.c, p1.r1 * 9 + p2.c, p1.r2 * 9 + p2.c],
+                    focusCells: xFocus,
                     elimCells: elims.map((e) => e.idx),
                     elims,
+                    keepCands: xFocus.map((idx) => ({ idx, mask: bit })),
+                    visual: { kind: "xWing", orientation: "col", rows: [p1.r1, p1.r2], cols: [p1.c, p2.c], digit: d },
                     depSpecs
                   });
                 }
@@ -2188,6 +2357,8 @@
                     focusCells: [p, w1, w2],
                     elimCells: elims.map((e) => e.idx),
                     elims,
+                    keepCands: [{ idx: p, mask: pMask }, { idx: w1, mask: cands[w1] }, { idx: w2, mask: cands[w2] }],
+                    visual: { kind: "xyWing", pivot: p, wings: [w1, w2], zDigit },
                     depSpecs: [
                       { idx: p, mask: ALL_CANDS & ~pMask },
                       { idx: w1, mask: ALL_CANDS & ~cands[w1] },
@@ -2276,11 +2447,13 @@
                   onStep({
                     statKey: "skyscraper",
                     tech: "Skyscraper",
-                    text: `【Skyscraper】第${p1.r + 1}行と第${p2.r + 1}行で ${d} の候補はそれぞれ2マスだけで、第${baseCol + 1}列で揃っています。もう一方の ${formatCellPos(roof1)}・${formatCellPos(roof2)} のどちらかに必ず ${d} が入るため、両方から見えるマスから ${d} を除外できます。`,
+                    text: `【Skyscraper】${formatRowName(p1.r)}と${formatRowName(p2.r)}で ${d} の候補はそれぞれ2マスだけで、${formatColName(baseCol)}で揃っています。もう一方の ${formatCellPos(roof1)}・${formatCellPos(roof2)} のどちらかに必ず ${d} が入るため、両方から見えるマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(UNITS[p1.r].cells.concat(UNITS[p2.r].cells, UNITS[9 + baseCol].cells))),
                     focusCells: [base1, base2, roof1, roof2],
                     elimCells: elims.map((e) => e.idx),
                     elims,
+                    keepCands: [base1, base2, roof1, roof2].map((idx) => ({ idx, mask: bit })),
+                    visual: { kind: "skyscraper", base: [base1, base2], roofs: [roof1, roof2], digit: d },
                     depSpecs
                   });
                 }
@@ -2327,11 +2500,13 @@
                   onStep({
                     statKey: "skyscraper",
                     tech: "Skyscraper",
-                    text: `【Skyscraper】第${p1.c + 1}列と第${p2.c + 1}列で ${d} の候補はそれぞれ2マスだけで、第${baseRow + 1}行で揃っています。もう一方の ${formatCellPos(roof1)}・${formatCellPos(roof2)} のどちらかに必ず ${d} が入るため、両方から見えるマスから ${d} を除外できます。`,
+                    text: `【Skyscraper】${formatColName(p1.c)}と${formatColName(p2.c)}で ${d} の候補はそれぞれ2マスだけで、${formatRowName(baseRow)}で揃っています。もう一方の ${formatCellPos(roof1)}・${formatCellPos(roof2)} のどちらかに必ず ${d} が入るため、両方から見えるマスから ${d} を除外できます。`,
                     unitCells: Array.from(new Set(UNITS[9 + p1.c].cells.concat(UNITS[9 + p2.c].cells, UNITS[baseRow].cells))),
                     focusCells: [base1, base2, roof1, roof2],
                     elimCells: elims.map((e) => e.idx),
                     elims,
+                    keepCands: [base1, base2, roof1, roof2].map((idx) => ({ idx, mask: bit })),
+                    visual: { kind: "skyscraper", base: [base1, base2], roofs: [roof1, roof2], digit: d },
                     depSpecs
                   });
                 }
@@ -2388,11 +2563,13 @@
                       onStep({
                         statKey: "twoStringKite",
                         tech: "2-String Kite",
-                        text: `【2-String Kite】第${rp.r + 1}行で ${d} の候補が ${formatCellPos(rIn)}・${formatCellPos(rOut)} の2マスだけ、第${cp.c + 1}列で ${formatCellPos(cIn)}・${formatCellPos(cOut)} の2マスだけで、${formatCellPos(rIn)} と ${formatCellPos(cIn)} が同じ${formatBoxName(bIn)}にあるため、${formatCellPos(rOut)}・${formatCellPos(cOut)} のどちらかに必ず ${d} が入り、両方から見えるマスから ${d} を除外できます。`,
+                        text: `【2-String Kite】${formatRowName(rp.r)}で ${d} の候補が ${formatCellPos(rIn)}・${formatCellPos(rOut)} の2マスだけ、${formatColName(cp.c)}で ${formatCellPos(cIn)}・${formatCellPos(cOut)} の2マスだけで、${formatCellPos(rIn)} と ${formatCellPos(cIn)} が同じ${formatBoxName(bIn)}にあるため、${formatCellPos(rOut)}・${formatCellPos(cOut)} のどちらかに必ず ${d} が入り、両方から見えるマスから ${d} を除外できます。`,
                         unitCells: Array.from(new Set(UNITS[rp.r].cells.concat(UNITS[9 + cp.c].cells, UNITS[18 + bIn].cells))),
                         focusCells: [rIn, rOut, cIn, cOut],
                         elimCells: elims.map((e) => e.idx),
                         elims,
+                        keepCands: [rIn, rOut, cIn, cOut].map((idx) => ({ idx, mask: bit })),
+                        visual: { kind: "twoStringKite", rowCells: [rIn, rOut], colCells: [cIn, cOut], box: bIn, digit: d },
                         depSpecs
                       });
                     }
@@ -2451,6 +2628,8 @@
                     focusCells: [p, w1, w2],
                     elimCells: elims.map((e) => e.idx),
                     elims,
+                    keepCands: [{ idx: p, mask: pMask }, { idx: w1, mask: cands[w1] }, { idx: w2, mask: cands[w2] }],
+                    visual: { kind: "xyzWing", pivot: p, wings: [w1, w2], zDigit },
                     depSpecs: [
                       { idx: p, mask: ALL_CANDS & ~pMask },
                       { idx: w1, mask: ALL_CANDS & ~cands[w1] },
@@ -2541,6 +2720,7 @@
                         }
                       }
                       const commonPeers = c1Peers.filter((idx) => c2Set.has(idx));
+                      const linkOrder = c1Set.has(l1) && c2Set.has(l2) ? [l1, l2] : [l2, l1];
                       onStep({
                         statKey: "wWing",
                         tech: "W-Wing",
@@ -2549,6 +2729,8 @@
                         focusCells: [c1, c2, l1, l2],
                         elimCells: elims.map((e) => e.idx),
                         elims,
+                        keepCands: [{ idx: c1, mask: elimBit }, { idx: c2, mask: elimBit }, { idx: l1, mask: linkBit }, { idx: l2, mask: linkBit }],
+                        visual: { kind: "wWing", endpoints: [c1, c2], linkCells: linkOrder, linkUnitIndex: UNITS.indexOf(unit), linkDigit, elimDigit },
                         depSpecs
                       });
                     }
@@ -2617,11 +2799,13 @@
                     onStep({
                       statKey: "swordfish",
                       tech: "Swordfish",
-                      text: `【Swordfish】第${r1 + 1}・${r2 + 1}・${r3 + 1}行で ${d} の候補が第${cols.map((col) => col + 1).join("・")}列の3列だけに収まるため、これら3列の他のマスから ${d} を除外できます。`,
+                      text: `【Swordfish】${formatRowName(r1)}・${formatRowName(r2)}・${formatRowName(r3)}で ${d} の候補が${cols.map(formatColName).join("・")}の3列だけに収まるため、これら3列の他のマスから ${d} を除外できます。`,
                       unitCells: Array.from(new Set(UNITS[r1].cells.concat(UNITS[r2].cells, UNITS[r3].cells, UNITS[9 + cols[0]].cells, UNITS[9 + cols[1]].cells, UNITS[9 + cols[2]].cells))),
                       focusCells,
                       elimCells: elims.map((e) => e.idx),
                       elims,
+                      keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                      visual: { kind: "swordfish", orientation: "row", rows: [r1, r2, r3], cols, focusCells, digit: d },
                       depSpecs
                     });
                   }
@@ -2685,11 +2869,13 @@
                     onStep({
                       statKey: "swordfish",
                       tech: "Swordfish",
-                      text: `【Swordfish】第${c1 + 1}・${c2 + 1}・${c3 + 1}列で ${d} の候補が第${rows.map((row) => row + 1).join("・")}行の3行だけに収まるため、これら3行の他のマスから ${d} を除外できます。`,
+                      text: `【Swordfish】${formatColName(c1)}・${formatColName(c2)}・${formatColName(c3)}で ${d} の候補が${rows.map(formatRowName).join("・")}の3行だけに収まるため、これら3行の他のマスから ${d} を除外できます。`,
                       unitCells: Array.from(new Set(UNITS[9 + c1].cells.concat(UNITS[9 + c2].cells, UNITS[9 + c3].cells, UNITS[rows[0]].cells, UNITS[rows[1]].cells, UNITS[rows[2]].cells))),
                       focusCells,
                       elimCells: elims.map((e) => e.idx),
                       elims,
+                      keepCands: focusCells.map((idx) => ({ idx, mask: bit })),
+                      visual: { kind: "swordfish", orientation: "col", rows, cols: [c1, c2, c3], focusCells, digit: d },
                       depSpecs
                     });
                   }
@@ -3103,6 +3289,7 @@
       const coordColChips = Array.from(document.querySelectorAll("#coordCols .coord-chip"));
       const coordRowChips = Array.from(document.querySelectorAll("#coordRows .coord-chip"));
       const boardEl = document.getElementById("board");
+      const hintOverlaySvgEl = document.getElementById("hintOverlaySvg");
       const pauseOverlayEl = document.getElementById("pauseOverlay");
       const resumeOverlayBtn = document.getElementById("resumeOverlayBtn");
       const statusTextEl = document.getElementById("statusText");
@@ -4038,6 +4225,7 @@
               steps: [],
               stepDetails: [],
               finalHighlight: {
+                kind: "nakedSingle",
                 unitCells: PEERS[preferredIdx].slice(),
                 blockerCells: [],
                 target: preferredIdx
@@ -4071,6 +4259,9 @@
                   steps: [],
                   stepDetails: [],
                   finalHighlight: {
+                    kind: "hiddenSingle",
+                    unitIndex: UNITS.indexOf(unit),
+                    digit: d,
                     unitCells: unit.cells.slice(),
                     blockerCells: collectHiddenSingleBlockers(board, unit, preferredIdx, d),
                     target: preferredIdx
@@ -4117,15 +4308,21 @@
           const steps = ordered.map((s) => prepRecords[s].text);
           const stepDetails = ordered.map((s) => {
             const rec = prepRecords[s];
-            const elimCells = memoMasks
-              ? rec.elims.filter((e) => hasUnresolvedMemoElim(memoMasks, e.idx, e.mask)).map((e) => e.idx)
-              : rec.elimCells;
+            const filteredElims = memoMasks
+              ? rec.elims
+                  .map((e) => ({ idx: e.idx, mask: memoMasks[e.idx] >= 0 ? (e.mask & memoMasks[e.idx]) : e.mask }))
+                  .filter((e) => e.mask !== 0)
+              : rec.elims;
+            const elimCells = filteredElims.map((e) => e.idx);
             return {
               tech: rec.tech,
               text: rec.text,
               unitCells: rec.unitCells,
               focusCells: rec.focusCells,
-              elimCells
+              elimCells,
+              elims: filteredElims,
+              keepCands: rec.keepCands || [],
+              visual: rec.visual || null
             };
           });
           const techs = [];
@@ -4162,6 +4359,7 @@
                 steps,
                 stepDetails,
                 finalHighlight: {
+                  kind: "nakedSingle",
                   unitCells: PEERS[i].slice(),
                   blockerCells: [],
                   target: i
@@ -4212,6 +4410,9 @@
                   steps,
                   stepDetails,
                   finalHighlight: {
+                    kind: "hiddenSingle",
+                    unitIndex: u,
+                    digit: d,
                     unitCells: unit.cells.slice(),
                     blockerCells: collectHiddenSingleBlockers(board, unit, target, d),
                     target
@@ -4239,6 +4440,8 @@
               focusCells: info.focusCells,
               elimCells: info.elimCells,
               elims: info.elims,
+              keepCands: info.keepCands || [],
+              visual: info.visual || null,
               deps
             });
           });
@@ -4294,12 +4497,17 @@
         const elimSet = new Set();
         const activeRows = new Set();
         const activeCols = new Set();
+        let visual = null;
+        let keepCands = [];
+        let elimCands = [];
         if (exp.isWarning) {
-          if (typeof exp.wrongIdx === "number" && exp.wrongIdx >= 0) {
-            activeRows.add(Math.floor(exp.wrongIdx / 9));
-            activeCols.add(exp.wrongIdx % 9);
+          const wrongIdx = typeof exp.wrongIdx === "number" ? exp.wrongIdx : -1;
+          if (wrongIdx >= 0) {
+            activeRows.add(Math.floor(wrongIdx / 9));
+            activeCols.add(wrongIdx % 9);
+            visual = { kind: "warning", wrongIdx };
           }
-          return { target: -1, unitSet, focusSet, elimSet, activeRows, activeCols };
+          return { target: -1, unitSet, focusSet, elimSet, activeRows, activeCols, visual, keepCands, elimCands };
         }
         const details = exp.stepDetails || [];
         const finalHl = exp.finalHighlight || { unitCells: [], blockerCells: [], target: -1 };
@@ -4315,21 +4523,312 @@
             activeRows.add(Math.floor(i / 9));
             activeCols.add(i % 9);
           });
+          visual = step.visual || null;
+          keepCands = step.keepCands || [];
+          elimCands = step.elims || [];
         } else {
           finalHl.unitCells.forEach((i) => unitSet.add(i));
           if (exp.stage === "applied" && finalHl.blockerCells && finalHl.blockerCells.length > 0) {
             finalHl.blockerCells.forEach((i) => focusSet.add(i));
+            if (finalHl.kind === "hiddenSingle" && typeof finalHl.unitIndex === "number") {
+              visual = {
+                kind: "hiddenSingle",
+                unitIndex: finalHl.unitIndex,
+                target,
+                blockerCells: finalHl.blockerCells.slice(),
+                showBlockers: true
+              };
+            }
           } else if (details.length > 0) {
             const lastStep = details[details.length - 1];
             lastStep.focusCells.forEach((i) => focusSet.add(i));
             lastStep.elimCells.forEach((i) => elimSet.add(i));
+            visual = lastStep.visual || null;
+            keepCands = lastStep.keepCands || [];
+            elimCands = lastStep.elims || [];
+          } else if (finalHl.kind === "hiddenSingle" && typeof finalHl.unitIndex === "number") {
+            visual = {
+              kind: "hiddenSingle",
+              unitIndex: finalHl.unitIndex,
+              target,
+              blockerCells: [],
+              showBlockers: false
+            };
+          } else if (finalHl.kind === "nakedSingle" && target >= 0) {
+            visual = { kind: "nakedSingle", target };
           }
           if (target >= 0) {
             activeRows.add(Math.floor(target / 9));
             activeCols.add(target % 9);
           }
         }
-        return { target, unitSet, focusSet, elimSet, activeRows, activeCols };
+        return { target, unitSet, focusSet, elimSet, activeRows, activeCols, visual, keepCands, elimCands };
+      }
+
+      function renderHintOverlaySvg(overlay) {
+        hintOverlaySvgEl.replaceChildren();
+        if (!overlay) {
+          hintOverlaySvgEl.classList.remove("visible");
+          hintOverlaySvgEl.removeAttribute("data-kind");
+          return;
+        }
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        const makeSvg = (tag, attrs) => {
+          const el = document.createElementNS(SVG_NS, tag);
+          if (attrs) {
+            for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+          }
+          return el;
+        };
+        const cellCenter = (idx) => ({
+          x: (idx % 9) * 100 + 50,
+          y: Math.floor(idx / 9) * 100 + 50
+        });
+        const candCenter = (idx, d) => ({
+          x: (idx % 9) * 100 + 4.5 + (((d - 1) % 3) + 0.5) * (91 / 3),
+          y: Math.floor(idx / 9) * 100 + 4.5 + (Math.floor((d - 1) / 3) + 0.5) * (91 / 3)
+        });
+        const unitBox = (u) => {
+          if (u < 9) return { x: 4, y: u * 100 + 4, width: 892, height: 92 };
+          if (u < 18) return { x: (u - 9) * 100 + 4, y: 4, width: 92, height: 892 };
+          const b = u - 18;
+          return { x: (b % 3) * 300 + 4, y: Math.floor(b / 3) * 300 + 4, width: 292, height: 292 };
+        };
+        const addUnitRect = (parent, u, cls) => {
+          const b = unitBox(u);
+          parent.appendChild(makeSvg("rect", { x: b.x, y: b.y, width: b.width, height: b.height, rx: 10, class: cls }));
+        };
+        const addLink = (parent, idxA, idxB, cls, extra) => {
+          const a = cellCenter(idxA);
+          const b = cellCenter(idxB);
+          parent.appendChild(makeSvg("line", Object.assign({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: cls }, extra)));
+        };
+        const addArrow = (parent, fromPt, toPt) => {
+          const dx = toPt.x - fromPt.x;
+          const dy = toPt.y - fromPt.y;
+          const len = Math.hypot(dx, dy);
+          if (len < 15) return;
+          const trimStart = Math.min(24, len * 0.2);
+          const trimEnd = Math.min(28, len * 0.22);
+          const x1 = fromPt.x + (dx / len) * trimStart;
+          const y1 = fromPt.y + (dy / len) * trimStart;
+          const x2 = toPt.x - (dx / len) * trimEnd;
+          const y2 = toPt.y - (dy / len) * trimEnd;
+          parent.appendChild(makeSvg("line", {
+            x1, y1, x2, y2,
+            class: "ho-arrow",
+            "marker-end": "url(#hintArrowHead)"
+          }));
+        };
+        const avgCenter = (cells) => {
+          let x = 0, y = 0;
+          for (const idx of cells) {
+            const p = cellCenter(idx);
+            x += p.x;
+            y += p.y;
+          }
+          return { x: x / cells.length, y: y / cells.length };
+        };
+
+        const defs = makeSvg("defs");
+        const marker = makeSvg("marker", {
+          id: "hintArrowHead",
+          viewBox: "0 0 12 12",
+          refX: 9,
+          refY: 6,
+          markerWidth: 7,
+          markerHeight: 7,
+          orient: "auto-start-reverse"
+        });
+        marker.appendChild(makeSvg("path", { d: "M 1 1 L 11 6 L 1 11 z", fill: "var(--hint-overlay-frame)" }));
+        defs.appendChild(marker);
+        hintOverlaySvgEl.appendChild(defs);
+
+        const shapeLayer = makeSvg("g", { class: "ho-shapes" });
+        const candLayer = makeSvg("g", { class: "ho-cands" });
+        const v = overlay.visual;
+
+        if (v) {
+          hintOverlaySvgEl.setAttribute("data-kind", v.kind);
+          if (v.kind === "xWing") {
+            const rMin = Math.min(v.rows[0], v.rows[1]);
+            const rMax = Math.max(v.rows[0], v.rows[1]);
+            const cMin = Math.min(v.cols[0], v.cols[1]);
+            const cMax = Math.max(v.cols[0], v.cols[1]);
+            if (v.orientation === "row") {
+              addUnitRect(shapeLayer, rMin, "ho-unit-guide");
+              addUnitRect(shapeLayer, rMax, "ho-unit-guide");
+            } else {
+              addUnitRect(shapeLayer, 9 + cMin, "ho-unit-guide");
+              addUnitRect(shapeLayer, 9 + cMax, "ho-unit-guide");
+            }
+            shapeLayer.appendChild(makeSvg("rect", {
+              x: cMin * 100 + 4,
+              y: rMin * 100 + 4,
+              width: (cMax - cMin + 1) * 100 - 8,
+              height: (rMax - rMin + 1) * 100 - 8,
+              rx: 8,
+              class: "ho-xwing-rect"
+            }));
+            shapeLayer.appendChild(makeSvg("line", {
+              x1: cMin * 100 + 18, y1: rMin * 100 + 18,
+              x2: cMax * 100 + 82, y2: rMax * 100 + 82,
+              class: "ho-xwing-line"
+            }));
+            shapeLayer.appendChild(makeSvg("line", {
+              x1: cMax * 100 + 82, y1: rMin * 100 + 18,
+              x2: cMin * 100 + 18, y2: rMax * 100 + 82,
+              class: "ho-xwing-line"
+            }));
+          } else if (v.kind === "swordfish") {
+            if (v.orientation === "row") {
+              v.rows.forEach((r) => addUnitRect(shapeLayer, r, "ho-unit-guide"));
+              v.rows.forEach((r) => {
+                const rowCells = v.focusCells.filter((idx) => Math.floor(idx / 9) === r).sort((a, b) => a - b);
+                if (rowCells.length >= 2) addLink(shapeLayer, rowCells[0], rowCells[rowCells.length - 1], "ho-strong-link");
+              });
+              v.cols.forEach((c) => {
+                const colCells = v.focusCells.filter((idx) => (idx % 9) === c).sort((a, b) => a - b);
+                if (colCells.length >= 2) addLink(shapeLayer, colCells[0], colCells[colCells.length - 1], "ho-weak-link");
+              });
+            } else {
+              v.cols.forEach((c) => addUnitRect(shapeLayer, 9 + c, "ho-unit-guide"));
+              v.cols.forEach((c) => {
+                const colCells = v.focusCells.filter((idx) => (idx % 9) === c).sort((a, b) => a - b);
+                if (colCells.length >= 2) addLink(shapeLayer, colCells[0], colCells[colCells.length - 1], "ho-strong-link");
+              });
+              v.rows.forEach((r) => {
+                const rowCells = v.focusCells.filter((idx) => Math.floor(idx / 9) === r).sort((a, b) => a - b);
+                if (rowCells.length >= 2) addLink(shapeLayer, rowCells[0], rowCells[rowCells.length - 1], "ho-weak-link");
+              });
+            }
+          } else if (v.kind === "unitGroup") {
+            addUnitRect(shapeLayer, v.unitIndex, "ho-unit-frame");
+            for (let i = 0; i + 1 < v.focusCells.length; i++) {
+              addLink(shapeLayer, v.focusCells[i], v.focusCells[i + 1], "ho-weak-link");
+            }
+          } else if (v.kind === "pointing") {
+            addUnitRect(shapeLayer, 18 + v.box, "ho-unit-frame");
+            addUnitRect(shapeLayer, v.lineUnitIndex, "ho-unit-guide");
+            const elimIdxs = overlay.elimCands.map((e) => e.idx);
+            if (v.focusCells.length > 0 && elimIdxs.length > 0) {
+              const fromPt = avgCenter(v.focusCells);
+              let farthest = cellCenter(elimIdxs[0]);
+              let maxDist = -1;
+              for (const idx of elimIdxs) {
+                const p = cellCenter(idx);
+                const d = Math.hypot(p.x - fromPt.x, p.y - fromPt.y);
+                if (d > maxDist) { maxDist = d; farthest = p; }
+              }
+              addArrow(shapeLayer, fromPt, farthest);
+            }
+          } else if (v.kind === "boxLine") {
+            addUnitRect(shapeLayer, v.lineUnitIndex, "ho-unit-frame");
+            addUnitRect(shapeLayer, 18 + v.box, "ho-unit-guide");
+            const elimIdxs = overlay.elimCands.map((e) => e.idx);
+            if (v.focusCells.length > 0 && elimIdxs.length > 0) {
+              addArrow(shapeLayer, avgCenter(v.focusCells), avgCenter(elimIdxs));
+            }
+          } else if (v.kind === "xyWing" || v.kind === "xyzWing") {
+            addLink(shapeLayer, v.pivot, v.wings[0], "ho-strong-link");
+            addLink(shapeLayer, v.pivot, v.wings[1], "ho-strong-link");
+            const pc = cellCenter(v.pivot);
+            shapeLayer.appendChild(makeSvg("circle", { cx: pc.x, cy: pc.y, r: 42, class: "ho-pivot-ring" }));
+          } else if (v.kind === "skyscraper") {
+            addLink(shapeLayer, v.base[0], v.base[1], "ho-weak-link");
+            addLink(shapeLayer, v.base[0], v.roofs[0], "ho-strong-link");
+            addLink(shapeLayer, v.base[1], v.roofs[1], "ho-strong-link");
+          } else if (v.kind === "twoStringKite") {
+            addUnitRect(shapeLayer, 18 + v.box, "ho-unit-guide");
+            addLink(shapeLayer, v.rowCells[0], v.rowCells[1], "ho-strong-link");
+            addLink(shapeLayer, v.colCells[0], v.colCells[1], "ho-strong-link");
+            addLink(shapeLayer, v.rowCells[0], v.colCells[0], "ho-weak-link");
+          } else if (v.kind === "wWing") {
+            if (v.linkUnitIndex >= 0) addUnitRect(shapeLayer, v.linkUnitIndex, "ho-unit-guide");
+            addLink(shapeLayer, v.endpoints[0], v.linkCells[0], "ho-weak-link");
+            addLink(shapeLayer, v.linkCells[0], v.linkCells[1], "ho-strong-link");
+            addLink(shapeLayer, v.linkCells[1], v.endpoints[1], "ho-weak-link");
+          } else if (v.kind === "hiddenSingle") {
+            addUnitRect(shapeLayer, v.unitIndex, "ho-unit-frame");
+            if (v.showBlockers && v.blockerCells.length > 0) {
+              const uCells = UNITS[v.unitIndex].cells;
+              for (const bIdx of v.blockerCells) {
+                const br = Math.floor(bIdx / 9), bc = bIdx % 9;
+                const blocked = uCells.filter((idx) => idx !== v.target && (Math.floor(idx / 9) === br || (idx % 9) === bc));
+                if (blocked.length === 0) continue;
+                const bPt = cellCenter(bIdx);
+                let farthest = cellCenter(blocked[0]);
+                let maxDist = -1;
+                for (const idx of blocked) {
+                  const p = cellCenter(idx);
+                  const d = Math.hypot(p.x - bPt.x, p.y - bPt.y);
+                  if (d > maxDist) { maxDist = d; farthest = p; }
+                }
+                shapeLayer.appendChild(makeSvg("line", {
+                  x1: bPt.x, y1: bPt.y, x2: farthest.x, y2: farthest.y,
+                  class: "ho-blocker-line"
+                }));
+              }
+            }
+          } else if (v.kind === "nakedSingle" && v.target >= 0) {
+            const r = Math.floor(v.target / 9);
+            const c = v.target % 9;
+            const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
+            addUnitRect(shapeLayer, r, "ho-unit-guide");
+            addUnitRect(shapeLayer, 9 + c, "ho-unit-guide");
+            addUnitRect(shapeLayer, 18 + b, "ho-unit-guide");
+          } else if (v.kind === "warning" && v.wrongIdx >= 0) {
+            const wr = Math.floor(v.wrongIdx / 9);
+            const wc = v.wrongIdx % 9;
+            shapeLayer.appendChild(makeSvg("rect", {
+              x: wc * 100 + 5, y: wr * 100 + 5, width: 90, height: 90, rx: 10,
+              class: "ho-warning-rect"
+            }));
+          }
+        } else {
+          hintOverlaySvgEl.removeAttribute("data-kind");
+        }
+
+        const addCandMarks = (list, kind) => {
+          for (const item of list) {
+            if (state.userBoard[item.idx] !== 0) continue;
+            const displayMemo = getDisplayMemoMask(item.idx);
+            for (let d = 1; d <= 9; d++) {
+              const bit = 1 << (d - 1);
+              if ((item.mask & bit) === 0) continue;
+              const pt = candCenter(item.idx, d);
+              if ((displayMemo & bit) === 0) {
+                const txt = makeSvg("text", {
+                  x: pt.x, y: pt.y,
+                  class: kind === "elim" ? "ho-ghost-digit elim" : "ho-ghost-digit"
+                });
+                txt.textContent = String(d);
+                candLayer.appendChild(txt);
+              }
+              if (kind === "keep") {
+                candLayer.appendChild(makeSvg("circle", { cx: pt.x, cy: pt.y, r: 14.5, class: "ho-cand-circle" }));
+              } else {
+                candLayer.appendChild(makeSvg("line", {
+                  x1: pt.x - 10, y1: pt.y + 10, x2: pt.x + 10, y2: pt.y - 10,
+                  class: "ho-cand-strike"
+                }));
+              }
+            }
+          }
+        };
+
+        addCandMarks(overlay.keepCands || [], "keep");
+        addCandMarks(overlay.elimCands || [], "elim");
+
+        const hasContent = shapeLayer.childElementCount > 0 || candLayer.childElementCount > 0;
+        if (hasContent) {
+          hintOverlaySvgEl.appendChild(shapeLayer);
+          hintOverlaySvgEl.appendChild(candLayer);
+          hintOverlaySvgEl.classList.add("visible");
+        } else {
+          hintOverlaySvgEl.replaceChildren();
+          hintOverlaySvgEl.classList.remove("visible");
+        }
       }
 
       function renderHintExplanation(overlay) {
@@ -4807,6 +5306,7 @@
 
         syncDifficultyButtons();
         renderNumpadCounts();
+        renderHintOverlaySvg(hintOverlay);
         renderHintExplanation(hintOverlay);
       }
 
