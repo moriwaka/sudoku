@@ -860,6 +860,27 @@ try {
       if (!hit || !board.contains(hit)) throw Error('overlay blocked pointer');
       hintCloseBtn.click();
       if (s.hintExplanation || hintOverlaySvg.classList.contains('visible') || hintOverlaySvg.childElementCount !== 0) throw Error('close btn overlay clear');
+      // 高度な手筋が必要な盤面でも、メモ上すでに候補が1つだけ（正解）に絞られたマスがあればそちらを先に案内すること
+      const skyBoard = '308700006700240803020300071087460300060903740030027600870602034003074060600030107'.split('').map(Number);
+      const skyEv = await game.validateAsync(skyBoard);
+      s.puzzle = skyBoard.slice();
+      s.userBoard = skyBoard.slice();
+      s.solution = skyEv.solution;
+      s.autoMemo = true;
+      s.memos = Array(81).fill(0);
+      s.autoMemoExcluded = Array(81).fill(0);
+      s.hintMask = Array(81).fill(false);
+      const singleIdx = skyBoard.findIndex(v => v === 0);
+      const solBit = 1 << (skyEv.solution[singleIdx] - 1);
+      s.autoMemoExcluded[singleIdx] = 0x1ff & ~solBit;
+      s.selectedIdx = skyBoard.lastIndexOf(0);
+      s.hintExplanation = null;
+      game.renderBoard();
+      hintBtn.click();
+      if (s.hintExplanation.technique !== '裸のシングル' || s.hintExplanation.steps.length !== 0 || s.hintExplanation.pendingHint.target !== singleIdx) {
+        throw Error('memo single should precede skyscraper: ' + s.hintExplanation.technique);
+      }
+      hintCloseBtn.click();
       return true;
     } finally {
       Object.assign(s, prev);

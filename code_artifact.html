@@ -891,14 +891,6 @@
       opacity: 0.8;
     }
 
-    .ho-arrow {
-      fill: none;
-      stroke: var(--hint-overlay-frame);
-      stroke-width: 5;
-      stroke-linecap: round;
-      opacity: 0.82;
-    }
-
     .ho-blocker-line {
       fill: none;
       stroke: var(--hint-focus-line);
@@ -2398,6 +2390,144 @@
           }
         }
 
+        // 8b. 裸のクワッド
+        for (let u = 0; u < UNITS.length; u++) {
+          const unit = UNITS[u];
+          const cells = unit.cells;
+          const candCells = [];
+          for (let k = 0; k < 9; k++) {
+            const idx = cells[k];
+            if (grid[idx] === 0) {
+              const cnt = popcount(cands[idx]);
+              if (cnt >= 2 && cnt <= 4) candCells.push(idx);
+            }
+          }
+          for (let a = 0; a < candCells.length; a++) {
+            for (let b = a + 1; b < candCells.length; b++) {
+              const ab = cands[candCells[a]] | cands[candCells[b]];
+              if (popcount(ab) > 4) continue;
+              for (let c = b + 1; c < candCells.length; c++) {
+                const abc = ab | cands[candCells[c]];
+                if (popcount(abc) > 4) continue;
+                for (let e = c + 1; e < candCells.length; e++) {
+                  const unionMask = abc | cands[candCells[e]];
+                  if (popcount(unionMask) !== 4) continue;
+                  const qCells = [candCells[a], candCells[b], candCells[c], candCells[e]];
+                  const elims = detail ? [] : null;
+                  let changed = false;
+                  for (let k = 0; k < 9; k++) {
+                    const idx = cells[k];
+                    if (grid[idx] === 0 && !qCells.includes(idx)) {
+                      const removed = cands[idx] & unionMask;
+                      if (removed) {
+                        cands[idx] &= ~unionMask;
+                        if (!detail && cands[idx] === 0) return "contradiction";
+                        if (detail) elims.push({ idx, mask: removed });
+                        changed = true;
+                      }
+                    }
+                  }
+                  if (changed) {
+                    if (detail) {
+                      const ds = maskToDigits(unionMask);
+                      const inv = ALL_CANDS & ~unionMask;
+                      onStep({
+                        statKey: "nakedQuad",
+                        tech: "裸のクワッド",
+                        text: `【裸のクワッド】${formatUnitName(unit)}の ${qCells.map(formatCellPos).join("・")} は候補が {${ds.join(", ")}} の4種類のみなので、同じ範囲の他のマスから ${ds.join("・")} を除外できます。`,
+                        unitCells: cells.slice(),
+                        focusCells: qCells,
+                        elimCells: elims.map((item) => item.idx),
+                        elims,
+                        keepCands: qCells.map((idx) => ({ idx, mask: cands[idx] & unionMask })),
+                        visual: { kind: "unitGroup", unitIndex: u, focusCells: qCells },
+                        depSpecs: qCells.map((idx) => ({ idx, mask: inv }))
+                      });
+                    }
+                    return "nakedQuad";
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 8c. 隠れたクワッド
+        for (let u = 0; u < UNITS.length; u++) {
+          const unit = UNITS[u];
+          const cells = unit.cells;
+          const digitPositions = [];
+          for (let d = 1; d <= 9; d++) {
+            const bit = 1 << (d - 1);
+            let posMask = 0;
+            let count = 0;
+            for (let k = 0; k < 9; k++) {
+              const idx = cells[k];
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                posMask |= 1 << k;
+                count++;
+              }
+            }
+            if (count >= 2 && count <= 4) {
+              digitPositions.push({ d, bit, posMask });
+            }
+          }
+          for (let i = 0; i < digitPositions.length; i++) {
+            for (let j = i + 1; j < digitPositions.length; j++) {
+              const p12 = digitPositions[i].posMask | digitPositions[j].posMask;
+              if (popcount(p12) > 4) continue;
+              for (let l = j + 1; l < digitPositions.length; l++) {
+                const p123 = p12 | digitPositions[l].posMask;
+                if (popcount(p123) > 4) continue;
+                for (let m = l + 1; m < digitPositions.length; m++) {
+                  const posMask = p123 | digitPositions[m].posMask;
+                  if (popcount(posMask) !== 4) continue;
+                  const keepMask = digitPositions[i].bit | digitPositions[j].bit | digitPositions[l].bit | digitPositions[m].bit;
+                  const quadCells = [];
+                  const elims = detail ? [] : null;
+                  let changed = false;
+                  for (let k = 0; k < 9; k++) {
+                    if ((posMask & (1 << k)) === 0) continue;
+                    const idx = cells[k];
+                    quadCells.push(idx);
+                    const removed = cands[idx] & ~keepMask;
+                    if (removed) {
+                      cands[idx] &= keepMask;
+                      if (!detail && cands[idx] === 0) return "contradiction";
+                      if (detail) elims.push({ idx, mask: removed });
+                      changed = true;
+                    }
+                  }
+                  if (changed) {
+                    if (detail) {
+                      const ds = [digitPositions[i].d, digitPositions[j].d, digitPositions[l].d, digitPositions[m].d];
+                      const depSpecs = [];
+                      for (let k = 0; k < 9; k++) {
+                        if ((posMask & (1 << k)) === 0 && grid[cells[k]] === 0) {
+                          depSpecs.push({ idx: cells[k], mask: keepMask });
+                        }
+                      }
+                      onStep({
+                        statKey: "hiddenQuad",
+                        tech: "隠れたクワッド",
+                        text: `【隠れたクワッド】${formatUnitName(unit)}で ${ds.join("・")} が入るのは ${quadCells.map(formatCellPos).join("・")} の4マスだけなので、これらから他の候補を除外できます。`,
+                        unitCells: cells.slice(),
+                        focusCells: quadCells,
+                        elimCells: elims.map((item) => item.idx),
+                        elims,
+                        keepCands: quadCells.map((idx) => ({ idx, mask: cands[idx] & keepMask })),
+                        visual: { kind: "unitGroup", unitIndex: u, focusCells: quadCells },
+                        depSpecs
+                      });
+                    }
+                    return "hiddenQuad";
+                  }
+                }
+              }
+            }
+          }
+        }
+
         // 9. Skyscraper & 10. 2-String Kite（単一数字の2箇所行・列ペアを利用）
         const boxOf = (idx) => Math.floor(Math.floor(idx / 9) / 3) * 3 + Math.floor((idx % 9) / 3);
         const digitRowPairs = Array(10);
@@ -2906,144 +3036,6 @@
                     });
                   }
                   return "swordfish";
-                }
-              }
-            }
-          }
-        }
-
-        // 14. 裸のクワッド
-        for (let u = 0; u < UNITS.length; u++) {
-          const unit = UNITS[u];
-          const cells = unit.cells;
-          const candCells = [];
-          for (let k = 0; k < 9; k++) {
-            const idx = cells[k];
-            if (grid[idx] === 0) {
-              const cnt = popcount(cands[idx]);
-              if (cnt >= 2 && cnt <= 4) candCells.push(idx);
-            }
-          }
-          for (let a = 0; a < candCells.length; a++) {
-            for (let b = a + 1; b < candCells.length; b++) {
-              const ab = cands[candCells[a]] | cands[candCells[b]];
-              if (popcount(ab) > 4) continue;
-              for (let c = b + 1; c < candCells.length; c++) {
-                const abc = ab | cands[candCells[c]];
-                if (popcount(abc) > 4) continue;
-                for (let e = c + 1; e < candCells.length; e++) {
-                  const unionMask = abc | cands[candCells[e]];
-                  if (popcount(unionMask) !== 4) continue;
-                  const qCells = [candCells[a], candCells[b], candCells[c], candCells[e]];
-                  const elims = detail ? [] : null;
-                  let changed = false;
-                  for (let k = 0; k < 9; k++) {
-                    const idx = cells[k];
-                    if (grid[idx] === 0 && !qCells.includes(idx)) {
-                      const removed = cands[idx] & unionMask;
-                      if (removed) {
-                        cands[idx] &= ~unionMask;
-                        if (!detail && cands[idx] === 0) return "contradiction";
-                        if (detail) elims.push({ idx, mask: removed });
-                        changed = true;
-                      }
-                    }
-                  }
-                  if (changed) {
-                    if (detail) {
-                      const ds = maskToDigits(unionMask);
-                      const inv = ALL_CANDS & ~unionMask;
-                      onStep({
-                        statKey: "nakedQuad",
-                        tech: "裸のクワッド",
-                        text: `【裸のクワッド】${formatUnitName(unit)}の ${qCells.map(formatCellPos).join("・")} は候補が {${ds.join(", ")}} の4種類のみなので、同じ範囲の他のマスから ${ds.join("・")} を除外できます。`,
-                        unitCells: cells.slice(),
-                        focusCells: qCells,
-                        elimCells: elims.map((item) => item.idx),
-                        elims,
-                        keepCands: qCells.map((idx) => ({ idx, mask: cands[idx] & unionMask })),
-                        visual: { kind: "unitGroup", unitIndex: u, focusCells: qCells },
-                        depSpecs: qCells.map((idx) => ({ idx, mask: inv }))
-                      });
-                    }
-                    return "nakedQuad";
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        // 15. 隠れたクワッド
-        for (let u = 0; u < UNITS.length; u++) {
-          const unit = UNITS[u];
-          const cells = unit.cells;
-          const digitPositions = [];
-          for (let d = 1; d <= 9; d++) {
-            const bit = 1 << (d - 1);
-            let posMask = 0;
-            let count = 0;
-            for (let k = 0; k < 9; k++) {
-              const idx = cells[k];
-              if (grid[idx] === 0 && (cands[idx] & bit)) {
-                posMask |= 1 << k;
-                count++;
-              }
-            }
-            if (count >= 2 && count <= 4) {
-              digitPositions.push({ d, bit, posMask });
-            }
-          }
-          for (let i = 0; i < digitPositions.length; i++) {
-            for (let j = i + 1; j < digitPositions.length; j++) {
-              const p12 = digitPositions[i].posMask | digitPositions[j].posMask;
-              if (popcount(p12) > 4) continue;
-              for (let l = j + 1; l < digitPositions.length; l++) {
-                const p123 = p12 | digitPositions[l].posMask;
-                if (popcount(p123) > 4) continue;
-                for (let m = l + 1; m < digitPositions.length; m++) {
-                  const posMask = p123 | digitPositions[m].posMask;
-                  if (popcount(posMask) !== 4) continue;
-                  const keepMask = digitPositions[i].bit | digitPositions[j].bit | digitPositions[l].bit | digitPositions[m].bit;
-                  const quadCells = [];
-                  const elims = detail ? [] : null;
-                  let changed = false;
-                  for (let k = 0; k < 9; k++) {
-                    if ((posMask & (1 << k)) === 0) continue;
-                    const idx = cells[k];
-                    quadCells.push(idx);
-                    const removed = cands[idx] & ~keepMask;
-                    if (removed) {
-                      cands[idx] &= keepMask;
-                      if (!detail && cands[idx] === 0) return "contradiction";
-                      if (detail) elims.push({ idx, mask: removed });
-                      changed = true;
-                    }
-                  }
-                  if (changed) {
-                    if (detail) {
-                      const ds = [digitPositions[i].d, digitPositions[j].d, digitPositions[l].d, digitPositions[m].d];
-                      const depSpecs = [];
-                      for (let k = 0; k < 9; k++) {
-                        if ((posMask & (1 << k)) === 0 && grid[cells[k]] === 0) {
-                          depSpecs.push({ idx: cells[k], mask: keepMask });
-                        }
-                      }
-                      onStep({
-                        statKey: "hiddenQuad",
-                        tech: "隠れたクワッド",
-                        text: `【隠れたクワッド】${formatUnitName(unit)}で ${ds.join("・")} が入るのは ${quadCells.map(formatCellPos).join("・")} の4マスだけなので、これらから他の候補を除外できます。`,
-                        unitCells: cells.slice(),
-                        focusCells: quadCells,
-                        elimCells: elims.map((item) => item.idx),
-                        elims,
-                        keepCands: quadCells.map((idx) => ({ idx, mask: cands[idx] & keepMask })),
-                        visual: { kind: "unitGroup", unitIndex: u, focusCells: quadCells },
-                        depSpecs
-                      });
-                    }
-                    return "hiddenQuad";
-                  }
                 }
               }
             }
@@ -3705,7 +3697,7 @@
           }
         }
 
-        // 21. Unique Rectangle Type 1（唯一解前提）
+        // 21. Unique Rectangle Type 1 & 22. BUG+1（唯一解前提）
         if (allowUniqueness) {
           for (let r1 = 0; r1 < 9; r1++) {
             for (let r2 = r1 + 1; r2 < 9; r2++) {
@@ -3713,7 +3705,7 @@
               for (let c1 = 0; c1 < 9; c1++) {
                 for (let c2 = c1 + 1; c2 < 9; c2++) {
                   const sameColBand = Math.floor(c1 / 3) === Math.floor(c2 / 3);
-                  if (sameRowBand === sameColBand) continue; // ちょうど2ブロックに収まる矩形のみ
+                  if (sameRowBand === sameColBand) continue;
                   const corners = [r1 * 9 + c1, r1 * 9 + c2, r2 * 9 + c1, r2 * 9 + c2];
                   if (corners.some((idx) => grid[idx] !== 0)) continue;
                   const biCorner = corners.find((idx) => popcount(cands[idx]) === 2);
@@ -3754,7 +3746,6 @@
             }
           }
 
-          // 22. BUG+1（Bi-value Universal Grave + 1、唯一解前提）
           let bugIdx = -1;
           let emptyCount = 0;
           let isBug = true;
@@ -5141,30 +5132,82 @@
         return (m & mask) !== 0;
       }
 
+      const HINT_TECH_RANK = {
+        "裸のペア": 1, "隠れたペア": 1, "ポインティング": 1, "ボックス・ライン削減": 1,
+        "裸のトリプル": 2, "隠れたトリプル": 2, "裸のクワッド": 2, "隠れたクワッド": 2,
+        "X-Wing": 2, "XY-Wing": 2, "Unique Rectangle": 2, "BUG+1": 2,
+        "Finned X-Wing": 3, "Skyscraper": 3, "2-String Kite": 3, "XYZ-Wing": 3,
+        "W-Wing": 3, "Empty Rectangle": 3, "Remote Pairs": 3, "Simple Coloring": 3,
+        "Swordfish": 3, "Jellyfish": 3
+      };
+
+      function scoreHintCandidate(cand, preferredIdx) {
+        let maxRank = 0;
+        for (let k = 0; k < cand.stepDetails.length; k++) {
+          const r = HINT_TECH_RANK[cand.stepDetails[k].tech] || 3;
+          if (r > maxRank) maxRank = r;
+        }
+        return [
+          maxRank,
+          cand.steps.length,
+          cand.finalHighlight?.kind === "nakedSingle" ? 0 : 1,
+          cand.target === preferredIdx ? 0 : 1
+        ];
+      }
+
+      function isBetterHintCandidate(a, b, preferredIdx) {
+        if (!b) return true;
+        const sa = scoreHintCandidate(a, preferredIdx);
+        const sb = scoreHintCandidate(b, preferredIdx);
+        for (let k = 0; k < sa.length; k++) {
+          if (sa[k] !== sb[k]) return sa[k] < sb[k];
+        }
+        return false;
+      }
+
       function findLogicalHint(board, preferredIdx, memoMasks = null) {
         const init = initSolverState(board);
         if (!init) return null;
         const { grid, cands } = init;
 
+        const makeNakedSingleHint = (idx, d, prepMode, techs = [], steps = [], stepDetails = []) => ({
+          target: idx,
+          digit: d,
+          technique: formatHintTechnique(techs, "裸のシングル"),
+          steps,
+          stepDetails,
+          finalHighlight: {
+            kind: "nakedSingle",
+            unitCells: PEERS[idx].slice(),
+            blockerCells: [],
+            target: idx
+          },
+          previewSummary: describeNakedSinglePreview(idx, prepMode),
+          summary: describeNakedSingle(idx, d, prepMode)
+        });
+
+        const makeHiddenSingleHint = (target, d, unit, unitIndex, prepMode, techs = [], steps = [], stepDetails = []) => ({
+          target,
+          digit: d,
+          technique: formatHintTechnique(techs, "隠れたシングル"),
+          steps,
+          stepDetails,
+          finalHighlight: {
+            kind: "hiddenSingle",
+            unitIndex,
+            digit: d,
+            unitCells: unit.cells.slice(),
+            blockerCells: collectHiddenSingleBlockers(board, unit, target, d),
+            target
+          },
+          previewSummary: describeHiddenSinglePreview(target, unit, prepMode),
+          summary: describeHiddenSingle(target, d, unit, prepMode)
+        });
+
         // 1. 選択中の空きマスが直接シングルで決まるなら最優先で解説
         if (preferredIdx >= 0 && grid[preferredIdx] === 0) {
           if (popcount(cands[preferredIdx]) === 1) {
-            const d = singleDigit(cands[preferredIdx]);
-            return {
-              target: preferredIdx,
-              digit: d,
-              technique: "裸のシングル",
-              steps: [],
-              stepDetails: [],
-              finalHighlight: {
-                kind: "nakedSingle",
-                unitCells: PEERS[preferredIdx].slice(),
-                blockerCells: [],
-                target: preferredIdx
-              },
-              previewSummary: describeNakedSinglePreview(preferredIdx, "none"),
-              summary: describeNakedSingle(preferredIdx, d, "none")
-            };
+            return makeNakedSingleHint(preferredIdx, singleDigit(cands[preferredIdx]), "none");
           }
           const r = Math.floor(preferredIdx / 9);
           const c = preferredIdx % 9;
@@ -5184,23 +5227,83 @@
                 }
               }
               if (count === 1) {
-                return {
-                  target: preferredIdx,
-                  digit: d,
-                  technique: "隠れたシングル",
-                  steps: [],
-                  stepDetails: [],
-                  finalHighlight: {
-                    kind: "hiddenSingle",
-                    unitIndex: UNITS.indexOf(unit),
-                    digit: d,
-                    unitCells: unit.cells.slice(),
-                    blockerCells: collectHiddenSingleBlockers(board, unit, preferredIdx, d),
-                    target: preferredIdx
-                  },
-                  previewSummary: describeHiddenSinglePreview(preferredIdx, unit, "none"),
-                  summary: describeHiddenSingle(preferredIdx, d, unit, "none")
-                };
+                return makeHiddenSingleHint(preferredIdx, d, unit, UNITS.indexOf(unit), "none");
+              }
+            }
+          }
+        }
+
+        // 1b. 盤面全体で直接シングル（前提ステップ不要）があるなら最優先
+        for (let i = 0; i < 81; i++) {
+          if (grid[i] === 0 && popcount(cands[i]) === 1) {
+            return makeNakedSingleHint(i, singleDigit(cands[i]), "none");
+          }
+        }
+        for (let u = 0; u < UNITS.length; u++) {
+          const unit = UNITS[u];
+          const cells = unit.cells;
+          for (let d = 1; d <= 9; d++) {
+            const bit = 1 << (d - 1);
+            let target = -1;
+            let count = 0;
+            for (let k = 0; k < 9; k++) {
+              const idx = cells[k];
+              if (grid[idx] === d) { count = -1; break; }
+              if (grid[idx] === 0 && (cands[idx] & bit)) {
+                target = idx;
+                count++;
+                if (count > 1) break;
+              }
+            }
+            if (count === 1) {
+              return makeHiddenSingleHint(target, d, unit, u, "none");
+            }
+          }
+        }
+
+        // 1c. 現在のメモ上で既に候補が1つだけに絞られている正しいマスがあれば、高度な手筋より先に案内
+        if (memoMasks && state.solution.length === 81) {
+          const checkMemoNaked = (idx) => {
+            if (idx < 0 || grid[idx] !== 0) return null;
+            const m = memoMasks[idx];
+            if (m > 0 && popcount(m) === 1) {
+              const d = singleDigit(m);
+              if ((cands[idx] & m) !== 0 && state.solution[idx] === d) {
+                return makeNakedSingleHint(idx, d, "memo");
+              }
+            }
+            return null;
+          };
+          const prefMemo = checkMemoNaked(preferredIdx);
+          if (prefMemo) return prefMemo;
+          for (let i = 0; i < 81; i++) {
+            const h = checkMemoNaked(i);
+            if (h) return h;
+          }
+          for (let u = 0; u < UNITS.length; u++) {
+            const unit = UNITS[u];
+            const cells = unit.cells;
+            let allHaveMemo = true;
+            for (let k = 0; k < 9; k++) {
+              const idx = cells[k];
+              if (grid[idx] === 0 && memoMasks[idx] < 0) { allHaveMemo = false; break; }
+            }
+            if (!allHaveMemo) continue;
+            for (let d = 1; d <= 9; d++) {
+              const bit = 1 << (d - 1);
+              let target = -1;
+              let count = 0;
+              for (let k = 0; k < 9; k++) {
+                const idx = cells[k];
+                if (grid[idx] === d) { count = -1; break; }
+                if (grid[idx] === 0 && (memoMasks[idx] & bit)) {
+                  target = idx;
+                  count++;
+                  if (count > 1) break;
+                }
+              }
+              if (count === 1 && (cands[target] & bit) !== 0 && state.solution[target] === d) {
+                return makeHiddenSingleHint(target, d, unit, u, "memo");
               }
             }
           }
@@ -5269,6 +5372,7 @@
           for (let i = 0; i < 81; i++) {
             if (grid[i] === 0 && cands[i] === 0) return null;
           }
+          let bestHint = null;
           // 裸のシングル
           for (let i = 0; i < 81; i++) {
             if (grid[i] === 0 && popcount(cands[i]) === 1) {
@@ -5284,21 +5388,8 @@
               }
               const { steps, stepDetails, techs } = collectRequiredSteps(roots);
               const prepMode = steps.length > 0 ? "steps" : (hasLogicalPrep ? "memo" : "none");
-              return {
-                target: i,
-                digit: d,
-                technique: formatHintTechnique(techs, "裸のシングル"),
-                steps,
-                stepDetails,
-                finalHighlight: {
-                  kind: "nakedSingle",
-                  unitCells: PEERS[i].slice(),
-                  blockerCells: [],
-                  target: i
-                },
-                previewSummary: describeNakedSinglePreview(i, prepMode),
-                summary: describeNakedSingle(i, d, prepMode)
-              };
+              const cand = makeNakedSingleHint(i, d, prepMode, techs, steps, stepDetails);
+              if (isBetterHintCandidate(cand, bestHint, preferredIdx)) bestHint = cand;
             }
           }
 
@@ -5335,26 +5426,12 @@
                 }
                 const { steps, stepDetails, techs } = collectRequiredSteps(roots);
                 const prepMode = steps.length > 0 ? "steps" : (hasLogicalPrep ? "memo" : "none");
-                return {
-                  target,
-                  digit: d,
-                  technique: formatHintTechnique(techs, "隠れたシングル"),
-                  steps,
-                  stepDetails,
-                  finalHighlight: {
-                    kind: "hiddenSingle",
-                    unitIndex: u,
-                    digit: d,
-                    unitCells: unit.cells.slice(),
-                    blockerCells: collectHiddenSingleBlockers(board, unit, target, d),
-                    target
-                  },
-                  previewSummary: describeHiddenSinglePreview(target, unit, prepMode),
-                  summary: describeHiddenSingle(target, d, unit, prepMode)
-                };
+                const cand = makeHiddenSingleHint(target, d, unit, u, prepMode, techs, steps, stepDetails);
+                if (isBetterHintCandidate(cand, bestHint, preferredIdx)) bestHint = cand;
               }
             }
           }
+          if (bestHint) return bestHint;
 
           const elim = applyCandidateElimination(grid, cands, (info) => {
             const stepId = prepRecords.length;
@@ -5535,46 +5612,6 @@
           const b = cellCenter(idxB);
           parent.appendChild(makeSvg("line", Object.assign({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: cls }, extra)));
         };
-        const addArrow = (parent, fromPt, toPt) => {
-          const dx = toPt.x - fromPt.x;
-          const dy = toPt.y - fromPt.y;
-          const len = Math.hypot(dx, dy);
-          if (len < 15) return;
-          const trimStart = Math.min(24, len * 0.2);
-          const trimEnd = Math.min(28, len * 0.22);
-          const x1 = fromPt.x + (dx / len) * trimStart;
-          const y1 = fromPt.y + (dy / len) * trimStart;
-          const x2 = toPt.x - (dx / len) * trimEnd;
-          const y2 = toPt.y - (dy / len) * trimEnd;
-          parent.appendChild(makeSvg("line", {
-            x1, y1, x2, y2,
-            class: "ho-arrow",
-            "marker-end": "url(#hintArrowHead)"
-          }));
-        };
-        const avgCenter = (cells) => {
-          let x = 0, y = 0;
-          for (const idx of cells) {
-            const p = cellCenter(idx);
-            x += p.x;
-            y += p.y;
-          }
-          return { x: x / cells.length, y: y / cells.length };
-        };
-
-        const defs = makeSvg("defs");
-        const marker = makeSvg("marker", {
-          id: "hintArrowHead",
-          viewBox: "0 0 12 12",
-          refX: 9,
-          refY: 6,
-          markerWidth: 7,
-          markerHeight: 7,
-          orient: "auto-start-reverse"
-        });
-        marker.appendChild(makeSvg("path", { d: "M 1 1 L 11 6 L 1 11 z", fill: "var(--hint-overlay-frame)" }));
-        defs.appendChild(marker);
-        hintOverlaySvgEl.appendChild(defs);
 
         const shapeLayer = makeSvg("g", { class: "ho-shapes" });
         const candLayer = makeSvg("g", { class: "ho-cands" });
@@ -5642,25 +5679,9 @@
           } else if (v.kind === "pointing") {
             addUnitRect(shapeLayer, 18 + v.box, "ho-unit-frame");
             addUnitRect(shapeLayer, v.lineUnitIndex, "ho-unit-guide");
-            const elimIdxs = overlay.elimCands.map((e) => e.idx);
-            if (v.focusCells.length > 0 && elimIdxs.length > 0) {
-              const fromPt = avgCenter(v.focusCells);
-              let farthest = cellCenter(elimIdxs[0]);
-              let maxDist = -1;
-              for (const idx of elimIdxs) {
-                const p = cellCenter(idx);
-                const d = Math.hypot(p.x - fromPt.x, p.y - fromPt.y);
-                if (d > maxDist) { maxDist = d; farthest = p; }
-              }
-              addArrow(shapeLayer, fromPt, farthest);
-            }
           } else if (v.kind === "boxLine") {
             addUnitRect(shapeLayer, v.lineUnitIndex, "ho-unit-frame");
             addUnitRect(shapeLayer, 18 + v.box, "ho-unit-guide");
-            const elimIdxs = overlay.elimCands.map((e) => e.idx);
-            if (v.focusCells.length > 0 && elimIdxs.length > 0) {
-              addArrow(shapeLayer, avgCenter(v.focusCells), avgCenter(elimIdxs));
-            }
           } else if (v.kind === "xyWing" || v.kind === "xyzWing") {
             addLink(shapeLayer, v.pivot, v.wings[0], "ho-strong-link");
             addLink(shapeLayer, v.pivot, v.wings[1], "ho-strong-link");
