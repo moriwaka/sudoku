@@ -4650,7 +4650,9 @@
         return saveWarning.hidden || confirm("保存できていない進捗が失われる可能性があります。別の問題に移りますか？");
       }
 
-      function warnSave(message, conflict = false) {
+      let retryMetadata = null;
+      function warnSave(message, conflict = false, metadata = null) {
+        retryMetadata = metadata;
         blocked = conflict;
         document.getElementById("saveMessage").textContent = message;
         saveWarning.hidden = false;
@@ -4715,11 +4717,14 @@
         event.returnValue = true;
       });
 
-      function queueWrite(action, edit = true) {
+      function queueWrite(action, edit = true, onFailure) {
         if (edit) pendingEdits++;
         // Even a failed lock request must settle after earlier writes in this tab.
         pendingSave = pendingSave.then(() => withStorageLock(action))
-          .catch(() => { if (!blocked) warnSave("進捗を保存できません。"); })
+          .catch(() => {
+            if (onFailure) onFailure();
+            else if (!blocked) warnSave("進捗を保存できません。");
+          })
           .finally(() => { if (edit) pendingEdits--; });
         return pendingSave;
       }
@@ -4728,7 +4733,37 @@
         const puzzle = state.puzzle;
         return queueWrite(() => {
           if (state.puzzle === puzzle) writeProgress(activate, false, authorizedRevision);
-        }, activate);
+        }, activate, activate ? undefined : warnClock);
+      }
+
+      function warnClock() {
+        if (snapshot !== null && saveWarning.hidden) {
+          warnSave("経過時間を保存できません。", false, { clock: true });
+        }
+      }
+
+      // Clock and last-played updates are independent of the committed board revision.
+      function saveMetadata(id, { clock, latest }, clockReadable = true) {
+        if (clock && clockReadable) {
+          try {
+            writeTime(id, state.clockEpoch, state.elapsedSeconds);
+            clock = false;
+          } catch { /* Still try to record the last puzzle. */ }
+        }
+        if (latest) {
+          try {
+            localStorage.setItem(latestKey, id);
+            latest = false;
+          } catch { /* Retry only the missing records. */ }
+        }
+        if (clock || latest) {
+          const reason = clock && latest ? "経過時間と最後の問題を記録できません。" :
+            clock ? "経過時間を同期できません。" : "最後の問題を記録できません。";
+          warnSave("盤面は保存しましたが、" + reason, false, { clock, latest });
+        } else {
+          retryMetadata = null;
+          saveWarning.hidden = true;
+        }
       }
 
       function writeProgress(activate, restart = false, authorizedRevision) {
@@ -4743,7 +4778,7 @@
             if (localStorage.getItem(key) === snapshot && state.elapsedSeconds > readTime(id, state.clockEpoch)) {
               writeTime(id, state.clockEpoch, state.elapsedSeconds);
             }
-          } catch { if (saveWarning.hidden) warnSave("経過時間を保存できません。"); }
+          } catch { warnClock(); }
           return;
         }
         try {
@@ -4798,13 +4833,9 @@
           unreadableRevision = null;
           if (restart) {
             try { sessionStorage.removeItem("paused:" + id); } catch {}
-            openPuzzle({ ...payload, solution: state.solution, evaluation: state.evaluation });
+            openPuzzle({ ...payload, solution: state.solution, evaluation: state.evaluation }, true);
           }
-          // Preserve a possibly newer shared clock when only its read failed.
-          if (clockReadable) writeTime(id, payload.clockEpoch, payload.elapsedSeconds);
-          localStorage.setItem(latestKey, id);
-          if (clockReadable) saveWarning.hidden = true;
-          else warnSave("盤面は保存しましたが、経過時間を同期できません。");
+          saveMetadata(id, { clock: true, latest: true }, clockReadable);
         } catch (err) {
           warnSave(err.name === "QuotaExceededError" ? "保存容量が不足しています。変更は未保存です。" :
             "進捗を保存できません。ページを閉じると変更が失われる場合があります。", blocked);
@@ -4812,6 +4843,27 @@
       }
 
       keepLocal.onclick = () => {
+        if (retryMetadata) {
+          const retry = retryMetadata;
+          queueWrite(() => {
+            // A queued edit may already have replaced this warning.
+            if (retryMetadata !== retry) return;
+            const id = state.puzzle.join("");
+            const current = localStorage.getItem(prefix + id);
+            if (current !== snapshot) {
+              conflictingRevision = current;
+              warnSave("別のタブで盤面が変更されました。残す進捗を選んでください。", true);
+              return;
+            }
+            if (retry.clock) {
+              updateClock();
+              state.elapsedSeconds = Math.max(state.elapsedSeconds, readTime(id, state.clockEpoch));
+              renderBoard();
+            }
+            saveMetadata(id, retry);
+          }, true, () => { /* Keep the original warning and retry scope. */ });
+          return;
+        }
         let expected;
         if (blocked) {
           if (!confirm("別のタブの進捗を、このタブの内容で上書きしますか？")) return;
@@ -4821,7 +4873,7 @@
           if (!confirm("復元できなかった保存データを、このタブの内容で上書きしますか？")) return;
           expected = unreadableRevision;
         }
-        lastTick = performance.now();
+        updateClock();
         saveProgress(true, expected).then(renderBoard);
       };
       loadOther.onclick = () => {
@@ -6339,7 +6391,7 @@
       }
 
       let generating = false;
-      function openPuzzle(result) {
+      function openPuzzle(result, restarting = false) {
         clearToast();
         const board = result.userBoard || result.puzzle.slice();
         const empty = board.indexOf(0);
@@ -6358,17 +6410,17 @@
           checkErrors: false, paused: false, showAnswer: false, cleared: false
         });
         savedGames.open = false;
+        retryMetadata = null;
         saveWarning.hidden = true;
         const id = state.puzzle.join("");
-        try { state.paused = sessionStorage.getItem("paused:" + id) === "true"; } catch {}
+        try { state.paused = !restarting && sessionStorage.getItem("paused:" + id) === "true"; } catch {}
         fraction = 0;
         lastTick = performance.now();
         prevCleared = null;
         checkCompletion();
         syncUrlHash();
-        if (result.userBoard) {
-          try { localStorage.setItem(latestKey, id); } catch { warnSave("最後の問題を記録できません。"); }
-        } else saveProgress();
+        if (!result.userBoard) saveProgress();
+        else if (!restarting) saveMetadata(id, { latest: true });
         fx.enter = true;
         renderBoard();
         startTimer();

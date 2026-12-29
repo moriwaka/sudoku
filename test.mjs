@@ -557,9 +557,16 @@ try {
       if(saved.hintsUsed!==2 || saved.userBoard.join('')!==s.userBoard.join('') ||
          saveWarning.hidden || read.call(localStorage,key)!==newer) return false;
     } finally { Storage.prototype.getItem=read; }
-    keepLocal.click();
-    await game.idle();
-    return saveWarning.hidden && s.elapsedSeconds>=321;
+    const revision=localStorage.getItem(game.prefix+id);
+    const latest=game.STORAGE_KEY+'_latest';
+    const previous=localStorage.getItem(latest);
+    localStorage.setItem(latest,'other');
+    try {
+      keepLocal.click();
+      await game.idle();
+      return saveWarning.hidden && s.elapsedSeconds>=321 &&
+        localStorage.getItem(game.prefix+id)===revision && localStorage.getItem(latest)==='other';
+    } finally { localStorage.setItem(latest,previous); }
   })()`),true);
   console.log('clock read failure allows edits and preserves newer time OK');
 
@@ -568,6 +575,8 @@ try {
     const clock=game.STORAGE_KEY+'_time:'+id;
     const set=Storage.prototype.setItem;
     const old=localStorage.getItem(clock);
+    const latest=game.STORAGE_KEY+'_latest';
+    localStorage.removeItem(latest);
     try {
       Storage.prototype.setItem=function(key,value) {
         if(key===clock) throw new DOMException('Temporary clock failure','UnknownError');
@@ -575,7 +584,8 @@ try {
       };
       restartBtn.click();
       await game.idle();
-      if(saveWarning.hidden || s.hintsUsed || s.userBoard.join('')!==id || s.elapsedSeconds!==0 ||
+      if(saveWarning.hidden || !saveMessage.textContent.includes('盤面は保存しました') ||
+         localStorage.getItem(latest)!==id || s.hintsUsed || s.userBoard.join('')!==id || s.elapsedSeconds!==0 ||
          JSON.parse(old).seconds<123 || localStorage.getItem(clock)!==old) return false;
     } finally { Storage.prototype.setItem=set; }
     keepLocal.click();
@@ -586,6 +596,44 @@ try {
       time.epoch===saved.clockEpoch && time.seconds===0;
   })()`),true);
   console.log('retry after failed clock reset ignores previous game time OK');
+  assert.equal(await run(`(async()=>{
+    const id=game.state.puzzle.join(''), key=game.prefix+id;
+    const latest=game.STORAGE_KEY+'_latest', clock=game.STORAGE_KEY+'_time:'+id;
+    const set=Storage.prototype.setItem;
+    try {
+      Storage.prototype.setItem=function(k,v) {
+        if(k===latest) throw new DOMException('Unavailable','UnknownError');
+        return set.call(this,k,v);
+      };
+      await game.saveProgress();
+      if(saveWarning.hidden || !saveMessage.textContent.includes('最後の問題')) return false;
+      const revision=localStorage.getItem(key);
+      const writes=[];
+      Storage.prototype.setItem=function(k,v) {writes.push(k);return set.call(this,k,v)};
+      keepLocal.click();
+      await game.idle();
+      if(!saveWarning.hidden || writes.join()!==latest || localStorage.getItem(key)!==revision) return false;
+      Storage.prototype.setItem=function(k,v) {
+        if(k===clock) throw new DOMException('Unavailable','UnknownError');
+        return set.call(this,k,v);
+      };
+      game.state.elapsedSeconds+=10;
+      await game.saveProgress(false);
+      if(saveWarning.hidden) return false;
+      const other=JSON.stringify({...JSON.parse(revision),hintsUsed:7});
+      localStorage.setItem(key,other);
+      const oldClock=localStorage.getItem(clock);
+      Storage.prototype.setItem=set;
+      keepLocal.click();
+      await game.idle();
+      if(!board.inert || loadOther.hidden || localStorage.getItem(key)!==other ||
+         localStorage.getItem(clock)!==oldClock) return false;
+      keepLocal.click();
+      await game.idle();
+      return saveWarning.hidden && !board.inert;
+    } finally { Storage.prototype.setItem=set; }
+  })()`),true);
+  console.log('metadata retry isolates writes and checks concurrent revisions OK');
 
   assert.equal(await run(`(async()=>{
     const original=Storage.prototype.setItem;
