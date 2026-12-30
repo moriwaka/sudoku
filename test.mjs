@@ -30,9 +30,10 @@ patchedHtml = replaceOnce(patchedHtml, '      initApp();', `
         }
       }
       initApp().then(()=> {
-        window.game = {idle:()=>pendingSave, validateAsync, state, applyHint, undoLastMove, inputNumber, saveProgress,
+        window.game = {idle:()=>pendingSave, validateAsync, state, applyHint, undoLastMove, redoLastMove, inputNumber, saveProgress,
           copyTextSafe, countSolutions, requestNewPuzzle, generateAsync, renderBoard, formatHintTechnique, findLogicalHint,
-          applyCandidateElimination, canEditBoard, getConflictSet, runAnswerCheck, runWorker, prefix, STORAGE_KEY};
+          applyCandidateElimination, applyHintElimsToMemos, prefetchedPuzzles, cancelPrefetch,
+          canEditBoard, getConflictSet, runAnswerCheck, runWorker, prefix, STORAGE_KEY};
       });
 `);
 writeFileSync(dir + '/game.html', patchedHtml);
@@ -836,7 +837,7 @@ try {
     '隠れたシングル',
     'ポインティング → 隠れたシングル',
     '裸のペア、ボックス・ライン削減 → 裸のシングル',
-    '裸のペアほか2種 → 隠れたシングル'
+    '裸のペア、ポインティング、隠れたペア → 隠れたシングル'
   ]);
   assert.equal(html.includes('中級手筋＋'), false);
   assert.equal(html.includes('基本・中級'), false);
@@ -1081,8 +1082,7 @@ try {
       const detail = hint.stepDetails.find(d => d.tech === '${techLabel}');
       if (!detail || !detail.focusCells.length || !detail.elimCells.length || !detail.unitCells.length || !detail.visual || !detail.keepCands?.length) throw Error('step detail ${statKey}');
       if (!hint.steps.some(s => s.startsWith('【${techLabel}】'))) throw Error('step text ${statKey}');
-      const uniqueTechs = [...new Set(hint.stepDetails.map(d => d.tech))];
-      if (uniqueTechs.length <= 2 && !hint.technique.includes('${techLabel}')) throw Error('hint tech ' + hint.technique);
+      if (!hint.technique.includes('${techLabel}')) throw Error('hint tech ' + hint.technique);
       if (!hint.previewSummary || !hint.summary.includes(String(hint.digit))) throw Error('summaries');
       return true;
     })()`), true);
@@ -1397,6 +1397,280 @@ try {
     return warned && closedAndFocused && erased && themeSynced;
   })()`),true);
   console.log('BUG+1 soundness, wrong-input hint, focus restore and erase OK');
+
+  // Inline SVG favicon & @media print check
+  assert.equal(await run(`document.querySelector('link[rel="icon"]').href.startsWith('data:image/svg+xml')`), true);
+  await send('Emulation.setEmulatedMedia', { media: 'print' });
+  assert.equal(await run(`(() => {
+    const dockHidden = getComputedStyle(playControls).display === 'none';
+    const hintHidden = getComputedStyle(hintExplainBox).display === 'none';
+    const ctrlHidden = getComputedStyle(document.querySelector('.controls')).display === 'none';
+    const hdrShown = getComputedStyle(printHeader).display === 'block';
+    const boardShown = getComputedStyle(board).display === 'grid';
+    return dockHidden && hintHidden && ctrlHidden && hdrShown && boardShown;
+  })()`), true);
+  await send('Emulation.setEmulatedMedia', { media: '' });
+  console.log('favicon and print stylesheet OK');
+
+  // Redo, Shift+1..9 instant memo, H/C/P shortcuts, digit highlight & lock
+  assert.equal(await run(`(() => {
+    const s = game.state;
+    const empty = s.userBoard.findIndex((v, i) => s.puzzle[i] === 0 && v === 0);
+    if (empty < 0) return false;
+    const d = s.solution[empty];
+    s.selectedIdx = empty;
+    s.memoMode = false;
+    s.autoMemo = false;
+    s.memos[empty] = 0;
+    game.renderBoard();
+
+    // Shift+digit toggles memo without changing memoMode
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: '!', code: 'Digit' + d, shiftKey: true }));
+    if (s.memoMode || !(s.memos[empty] & (1 << (d - 1)))) throw Error('Shift+digit memo failed');
+    // Undo & toast Redo button
+    game.undoLastMove();
+    if (toastRedoBtn.hidden || (s.memos[empty] & (1 << (d - 1)))) throw Error('toast redo missing');
+    toastRedoBtn.click();
+    if (!(s.memos[empty] & (1 << (d - 1)))) throw Error('toast redo failed');
+    // Ctrl+Shift+Z & Ctrl+Y
+    game.undoLastMove();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Z', ctrlKey: true, shiftKey: true }));
+    if (!(s.memos[empty] & (1 << (d - 1)))) throw Error('Ctrl+Shift+Z redo failed');
+    game.undoLastMove();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true }));
+    if (!(s.memos[empty] & (1 << (d - 1)))) throw Error('Ctrl+Y redo failed');
+    game.undoLastMove();
+
+    // H (hint), C (check), P (pause/resume)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' }));
+    if (!s.hintExplanation) throw Error('H hint shortcut failed');
+    hintCloseBtn.click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+    if (!s.checkErrors) throw Error('C check shortcut failed');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+    if (!s.paused) throw Error('P pause failed');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+    if (s.paused) throw Error('P resume failed');
+
+    // Fixed-cell digit highlight
+    const fixed = s.puzzle.findIndex(v => v > 0);
+    const fixedDigit = s.puzzle[fixed];
+    s.selectedIdx = fixed;
+    game.renderBoard();
+    numpad.children[fixedDigit - 1].click();
+    if (s.highlightDigit !== fixedDigit || !numpad.children[fixedDigit - 1].classList.contains('highlighted')) throw Error('digit highlight failed');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    if (s.highlightDigit !== 0) throw Error('Esc did not clear highlight');
+
+    // Number Lock (digit lock) mode
+    assistToggleBtn.click();
+    if (assistPanel.hidden) throw Error('assistPanel did not open');
+    digitLockBtn.click();
+    if (!s.digitLockMode) throw Error('digitLockMode off');
+    numpad.children[d - 1].click();
+    if (s.lockedDigit !== d) throw Error('lockedDigit not set');
+    board.querySelector('.cell[data-idx="' + empty + '"]').click();
+    if (s.userBoard[empty] !== d) throw Error('locked digit tap did not place');
+    game.undoLastMove();
+    digitLockBtn.click();
+    assistToggleBtn.click();
+    return true;
+  })()`), true);
+  console.log('redo, shortcuts, digit highlight and number lock OK');
+
+  // Checkpoints (仮置き), cell coloring, and old-save backward compatibility
+  const cpTest = await run(`(async () => {
+    const s = game.state;
+    const key = game.prefix + s.puzzle.join('');
+    // Old save lacking checkpoint & cellColors
+    const oldData = JSON.parse(localStorage.getItem(key));
+    delete oldData.checkpoint;
+    delete oldData.cellColors;
+    localStorage.setItem(key, JSON.stringify(oldData));
+    return { id: s.puzzle.join(''), empty: s.userBoard.findIndex((v, i) => s.puzzle[i] === 0 && v === 0) };
+  })()`);
+  await run('window.leaving=true');
+  await send('Page.reload'); await ready();
+  assert.equal(await run(`(async () => {
+    const s = game.state;
+    if (s.checkpoint !== null || s.cellColors.some(Boolean)) throw Error('old save defaults wrong');
+    const empty = ${cpTest.empty};
+    s.selectedIdx = empty;
+    game.renderBoard();
+    // Apply cell color 1 and verify mark-color class
+    assistToggleBtn.click();
+    document.querySelector('.color-swatch-btn[data-color="1"]').click();
+    if (s.cellColors[empty] !== 1 || !board.children[empty].classList.contains('mark-color-1')) throw Error('color mark failed');
+    // Start checkpoint and place tentative digit
+    checkpointBtn.click();
+    if (!s.checkpoint || checkpointBar.hidden) throw Error('checkpoint did not start');
+    const d = s.solution[empty];
+    game.inputNumber(d);
+    if (!board.children[empty].classList.contains('tentative-cell')) throw Error('tentative-cell missing');
+    await game.idle();
+    return true;
+  })()`), true);
+  await run('window.leaving=true');
+  await send('Page.reload'); await ready();
+  assert.equal(await run(`(async () => {
+    const s = game.state;
+    const empty = ${cpTest.empty};
+    if (!s.checkpoint || s.cellColors[empty] !== 1 || checkpointBar.hidden) throw Error('checkpoint/color did not persist');
+    // Revert restores pre-checkpoint board and Undo brings back tentative move
+    checkpointRevertBtn.click();
+    if (s.checkpoint !== null || s.userBoard[empty] !== 0) throw Error('revert failed');
+    game.undoLastMove();
+    if (!s.checkpoint || s.userBoard[empty] === 0) throw Error('undo revert failed');
+    // Commit clears checkpoint while keeping digit
+    checkpointCommitBtn.click();
+    if (s.checkpoint !== null || s.userBoard[empty] === 0 || !checkpointBar.hidden) throw Error('commit failed');
+    clearColorsBtn.click();
+    if (s.cellColors.some(Boolean)) throw Error('clear colors failed');
+    assistToggleBtn.click();
+    await game.idle();
+    return true;
+  })()`), true);
+  console.log('checkpoints, cell coloring and old-save compatibility OK');
+
+  // Hint learning upgrades: apply elims, tech guide, soft hint, contradiction chain, clear stats, prefetch cache
+  await run('window.leaving=true');
+  await send('Page.navigate', { url: pathToFileURL(dir + '/game.html').href + '#p=645183002912574683378962001001237060520600017060051200000705026056020004200016000&l=master' });
+  await ready();
+  assert.equal(await run(`(async () => {
+    const s = game.state;
+    const prev = { puzzle: s.puzzle, solution: s.solution, userBoard: s.userBoard, memos: s.memos, autoMemo: s.autoMemo, autoMemoExcluded: s.autoMemoExcluded, hintMask: s.hintMask, selectedIdx: s.selectedIdx, hintExplanation: s.hintExplanation, softHint: s.softHint, hintsUsed: s.hintsUsed };
+    try {
+      // 1) "メモに反映" updates autoMemoExcluded without incrementing hintsUsed
+      s.memos = Array(81).fill(0);
+      s.autoMemo = true;
+      s.autoMemoExcluded = Array(81).fill(0);
+      s.hintMask = Array(81).fill(false);
+      s.selectedIdx = s.puzzle.indexOf(0);
+      s.hintExplanation = null;
+      s.softHint = false;
+      const beforeHints = s.hintsUsed;
+      game.renderBoard();
+      hintBtn.click();
+      if (hintApplyElimsBtn.hidden) throw Error('hintApplyElimsBtn hidden');
+      const beforeSteps = s.hintExplanation.steps.length;
+      hintApplyElimsBtn.click();
+      await game.idle();
+      if (!saveWarning.hidden) throw Error('unexpected save warning after apply elims');
+      if (s.hintsUsed !== beforeHints || !s.autoMemoExcluded.some(Boolean) || s.hintExplanation?.stage !== 'preview') throw Error('apply elims failed');
+      game.undoLastMove();
+      await game.idle();
+      if (s.autoMemoExcluded.some(Boolean)) throw Error('undo elims failed');
+      if (beforeSteps < 1) throw Error('expected steps');
+
+      // 2) Tech guide dialog via #hintTechBadge
+      hintBtn.click();
+      hintTechBadge.click();
+      if (!techDialog.open || techDialogList.querySelectorAll('.tech-item').length !== 25) throw Error('techDialog failed');
+      techDialogCloseBtn.click();
+      if (techDialog.open) throw Error('techDialog did not close');
+      hintCloseBtn.click();
+
+      // 3) Progressive softHint (nudge -> preview -> applied)
+      s.softHint = true;
+      hintBtn.click();
+      if (s.hintExplanation?.stage !== 'nudge' || hintOverlaySvg.classList.contains('visible') || hintBtn.textContent !== '注目マスを見る') {
+        throw Error('nudge stage failed');
+      }
+      hintRevealBtn.click();
+      if (s.hintExplanation?.stage !== 'preview' || !hintOverlaySvg.classList.contains('visible') || hintBtn.textContent !== 'この1手を入れる') {
+        throw Error('promote nudge failed');
+      }
+      hintCloseBtn.click();
+      s.softHint = false;
+
+      // 4) Expert contradiction chain & SVG overlay
+      const expBoard = '308700006700240803020300071087460300060903740030027600870602034003074060600030107'.split('').map(Number);
+      const expEv = await game.validateAsync(expBoard);
+      s.puzzle = expBoard.slice();
+      s.userBoard = expBoard.slice();
+      s.solution = expEv.solution;
+      s.autoMemo = false;
+      s.memos = Array(81).fill(0);
+      s.autoMemoExcluded = Array(81).fill(0);
+      s.hintExplanation = null;
+      game.renderBoard();
+      const expHint = game.findLogicalHint(expBoard, -1);
+      if (!expHint) throw Error('missing expert hint');
+      if (expHint.technique === '仮置き（背理法）' && expHint.stepDetails.length > 0) {
+        s.hintExplanation = {
+          stage: 'preview', title: expHint.technique, technique: expHint.technique,
+          steps: expHint.steps, stepDetails: expHint.stepDetails,
+          finalHighlight: expHint.finalHighlight, activeStep: 0, summary: expHint.previewSummary, isWarning: false
+        };
+        game.renderBoard();
+        if (hintOverlaySvg.dataset.kind !== 'contradiction') throw Error('contradiction overlay missing');
+      }
+      // Also directly verify contradiction overlay rendering
+      s.hintExplanation = {
+        stage: 'preview', title: '仮置き（背理法）', technique: '仮置き（背理法）',
+        steps: ['test'], stepDetails: [{ tech: '仮置き（背理法）', unitCells: [], focusCells: [1, 2], elimCells: [3], elims: [], keepCands: [], visual: { kind: 'contradiction', cells: [1, 2, 3], conflictIdx: 3 } }],
+        finalHighlight: { unitCells: [], blockerCells: [], target: 1 }, activeStep: 0, summary: '', isWarning: false
+      };
+      game.renderBoard();
+      if (hintOverlaySvg.dataset.kind !== 'contradiction' || !hintOverlaySvg.querySelector('.ho-warning-rect')) throw Error('contradiction svg failed');
+      return true;
+    } finally {
+      Object.assign(s, prev);
+      game.renderBoard();
+    }
+  })()`), true);
+
+  // Post-clear stats breakdown stability
+  assert.equal(await run(`(() => {
+    const s = game.state;
+    const prev = { userBoard: s.userBoard.slice(), cleared: s.cleared, showAnswer: s.showAnswer, paused: s.paused };
+    try {
+      s.userBoard = s.solution.slice();
+      s.cleared = true;
+      s.paused = false;
+      game.renderBoard();
+      const statsEl = clearBanner.querySelector('.clear-stats');
+      if (!statsEl || !statsEl.textContent.includes('スコア')) throw Error('missing clear stats');
+      const snap = clearBanner.textContent;
+      s.showAnswer = true;
+      game.renderBoard();
+      return clearBanner.textContent === snap;
+    } finally {
+      s.userBoard = prev.userBoard;
+      s.cleared = prev.cleared;
+      s.showAnswer = prev.showAnswer;
+      s.paused = prev.paused;
+      game.renderBoard();
+    }
+  })()`), true);
+
+  // Prefetch cache hit avoids invoking Worker
+  assert.deepEqual(await run(`(async () => {
+    const cachedBoard = '005602010302509046760003052506107294000925060920006075100264587600351429254798631'.split('').map(Number);
+    const ev = await game.validateAsync(cachedBoard);
+    game.cancelPrefetch();
+    game.prefetchedPuzzles.set(ev.grade, { puzzle: cachedBoard, solution: ev.solution, holes: cachedBoard.filter(v => !v).length, evaluation: ev, attempts: 1, matchedExact: true });
+    let workerCalled = false;
+    const origWorker = window.Worker;
+    const origConfirm = window.confirm;
+    window.confirm = () => true;
+    window.Worker = class extends origWorker { postMessage(x) { workerCalled = true; super.postMessage(x); } };
+    try {
+      await game.requestNewPuzzle(ev.grade);
+      return {
+        workerCalled,
+        matched: game.state.puzzle.join('') === cachedBoard.join(''),
+        stillCached: game.prefetchedPuzzles.has(ev.grade),
+        warnHidden: saveWarning.hidden,
+        err: errorBox.textContent
+      };
+    } finally {
+      window.Worker = origWorker;
+      window.confirm = origConfirm;
+      game.cancelPrefetch();
+    }
+  })()`), { workerCalled: false, matched: true, stillCached: false, warnHidden: true, err: '' });
+  console.log('hint learning tools, contradiction overlay, clear stats and prefetch cache OK');
   if (process.env.TEST_NO_WEB_LOCKS) {
     const savedBoard=await run('localStorage.setItem(game.STORAGE_KEY,"{");game.state.userBoard.join("")');
     const {identifier:idbFailId}=await send('Page.addScriptToEvaluateOnNewDocument',{source:`

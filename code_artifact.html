@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#4f46e5" id="themeColorMeta">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%237c3aed'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cg fill='%23fff'%3E%3Crect x='11' y='11' width='12' height='12' rx='2.5'/%3E%3Crect x='26' y='11' width='12' height='12' rx='2.5' opacity='.5'/%3E%3Crect x='41' y='11' width='12' height='12' rx='2.5'/%3E%3Crect x='11' y='26' width='12' height='12' rx='2.5' opacity='.5'/%3E%3Crect x='26' y='26' width='12' height='12' rx='2.5'/%3E%3Crect x='41' y='26' width='12' height='12' rx='2.5' opacity='.5'/%3E%3Crect x='11' y='41' width='12' height='12' rx='2.5'/%3E%3Crect x='26' y='41' width='12' height='12' rx='2.5' opacity='.5'/%3E%3Crect x='41' y='41' width='12' height='12' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
   <title>数独</title>
   <script>
     // 画面が一瞬明るく光らないよう、描画前に配色を決める
@@ -13,6 +15,8 @@
         theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       }
       document.documentElement.setAttribute("data-theme", theme);
+      var meta = document.getElementById("themeColorMeta");
+      if (meta) meta.setAttribute("content", theme === "dark" ? "#0f1222" : "#4f46e5");
     })();
   </script>
   <style>
@@ -433,6 +437,13 @@
       padding: 0 2px;
     }
 
+    .status-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
     #statusText {
       font-weight: 600;
     }
@@ -479,7 +490,125 @@
       display: flex;
       justify-content: center;
       align-items: center;
+      gap: 6px;
       font-size: 0.8rem;
+    }
+
+    .toast-redo-btn {
+      padding: 1px 9px;
+      font-size: 0.72rem;
+      border-color: var(--primary);
+      color: var(--primary-text);
+      background: var(--surface-solid);
+    }
+
+    .assist-panel {
+      max-width: 440px;
+      margin: 0 auto 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--panel-bg);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 0.76rem;
+    }
+
+    .assist-panel[hidden] {
+      display: none;
+    }
+
+    .assist-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .assist-label {
+      color: var(--muted);
+      font-weight: 600;
+      margin-right: 2px;
+    }
+
+    .assist-panel .mini-btn.active {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary-text);
+    }
+
+    .color-swatch-btn {
+      min-width: 44px;
+      padding: 3px 8px;
+      font-size: 0.74rem;
+    }
+
+    .color-swatch-btn[data-color="1"] { color: #1d4ed8; }
+    .color-swatch-btn[data-color="2"] { color: #b45309; }
+    .color-swatch-btn[data-color="3"] { color: #047857; }
+    :root[data-theme="dark"] .color-swatch-btn[data-color="1"] { color: #93c5fd; }
+    :root[data-theme="dark"] .color-swatch-btn[data-color="2"] { color: #fbbf24; }
+    :root[data-theme="dark"] .color-swatch-btn[data-color="3"] { color: #6ee7b7; }
+
+    .checkpoint-bar {
+      max-width: 440px;
+      margin: 0 auto 8px;
+      padding: 5px 10px;
+      border-radius: 10px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-line);
+      color: var(--amber-text);
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .checkpoint-bar[hidden] {
+      display: none;
+    }
+
+    .checkpoint-bar span {
+      margin-right: auto;
+    }
+
+    .checkpoint-bar .mini-btn {
+      padding: 2px 10px;
+      font-size: 0.74rem;
+    }
+
+    .clear-stats {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid color-mix(in srgb, var(--success-text) 24%, transparent);
+      font-size: 0.78rem;
+      font-weight: 500;
+      text-align: left;
+    }
+
+    .clear-stats summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--success-text);
+    }
+
+    .clear-stats-list {
+      margin-top: 5px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 6px;
+      color: var(--text);
+    }
+
+    .clear-stat-chip {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--surface-solid) 82%, transparent);
+      border: 1px solid color-mix(in srgb, var(--success-text) 25%, transparent);
+      font-size: 0.72rem;
     }
 
     .toast {
@@ -597,18 +726,29 @@
     }
 
     .hint-tech-badge {
+      appearance: none;
+      border: 1px solid color-mix(in srgb, var(--answer-text) 32%, transparent);
+      font: inherit;
       display: inline-block;
       font-size: 0.72rem;
       font-weight: 700;
       padding: 1px 8px;
-      border-radius: 999px;
+      border-radius: 12px;
+      text-align: left;
       background: color-mix(in srgb, var(--answer-text) 16%, transparent);
       color: var(--answer-text);
+      cursor: pointer;
+    }
+
+    .hint-tech-badge:hover {
+      background: color-mix(in srgb, var(--answer-text) 26%, transparent);
     }
 
     .hint-explain-box.warning .hint-tech-badge {
+      border-color: color-mix(in srgb, var(--amber-text) 32%, transparent);
       background: color-mix(in srgb, var(--amber-text) 16%, transparent);
       color: var(--amber-text);
+      cursor: default;
     }
 
     .hint-header-actions {
@@ -1121,6 +1261,44 @@
       font-weight: 500;
     }
 
+    .cell.tentative-cell {
+      font-style: italic;
+      text-decoration: underline dotted;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 2px;
+    }
+
+    .cell.mark-color-1:not(.conflict) {
+      background-color: color-mix(in srgb, #3b82f6 16%, var(--surface-solid));
+    }
+
+    .cell.mark-color-2:not(.conflict) {
+      background-color: color-mix(in srgb, #f59e0b 19%, var(--surface-solid));
+    }
+
+    .cell.mark-color-3:not(.conflict) {
+      background-color: color-mix(in srgb, #10b981 17%, var(--surface-solid));
+    }
+
+    .cell.mark-color-1:not(.conflict)::before,
+    .cell.mark-color-2:not(.conflict)::before,
+    .cell.mark-color-3:not(.conflict)::before {
+      position: absolute;
+      top: 1px;
+      left: 2px;
+      font-size: clamp(0.45rem, 1.9cqi, 0.58rem);
+      font-weight: 900;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .cell.mark-color-1:not(.conflict)::before { content: "●"; color: #1d4ed8; }
+    .cell.mark-color-2:not(.conflict)::before { content: "▲"; color: #b45309; }
+    .cell.mark-color-3:not(.conflict)::before { content: "■"; color: #047857; }
+    :root[data-theme="dark"] .cell.mark-color-1:not(.conflict)::before { color: #93c5fd; }
+    :root[data-theme="dark"] .cell.mark-color-2:not(.conflict)::before { color: #fbbf24; }
+    :root[data-theme="dark"] .cell.mark-color-3:not(.conflict)::before { color: #6ee7b7; }
+
     .cell.hint-cell {
       color: var(--answer-text);
       font-weight: 600;
@@ -1422,6 +1600,84 @@
     .num-btn.memo-mode {
       color: var(--amber-text);
       border-style: dashed;
+    }
+
+    .num-btn.highlighted {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary-text);
+    }
+
+    .num-btn.locked {
+      border: 2px solid var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary-text);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 24%, transparent);
+    }
+
+    .tech-dialog {
+      width: min(34rem, calc(100% - 24px));
+      max-height: min(82vh, 42rem);
+      padding: 18px;
+    }
+
+    .tech-dialog[open] {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .tech-dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .tech-dialog-list {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 4px;
+    }
+
+    .tech-item {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 8px 10px;
+      background: var(--panel-bg);
+      font-size: 0.8rem;
+      line-height: 1.5;
+    }
+
+    .tech-item.highlight {
+      border-color: var(--answer-text);
+      background: var(--answer-bg);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--answer-text) 20%, transparent);
+    }
+
+    .tech-item-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+
+    .tech-item-tier {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--surface-solid);
+      border: 1px solid var(--line);
+      color: var(--muted);
+    }
+
+    .tech-item p {
+      margin: 2px 0 0;
+      font-size: 0.78rem;
+      color: var(--muted);
     }
 
     .num-btn.completed {
@@ -1811,6 +2067,130 @@
       }
     }
 
+    .print-header {
+      display: none;
+    }
+
+    /* 印刷用スタイル（1ページ中央に黒罫線の盤面を出力） */
+    @page {
+      margin: 15mm;
+    }
+
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 0 !important;
+        display: block !important;
+        min-height: 0 !important;
+      }
+
+      .app {
+        background: #ffffff !important;
+        border: none !important;
+        box-shadow: none !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        padding: 0 !important;
+        max-width: none !important;
+        display: block !important;
+        animation: none !important;
+      }
+
+      header,
+      .controls,
+      #savedGames,
+      #saveWarning,
+      #errorBox,
+      #clearBanner,
+      .status-bar,
+      .toast-row,
+      #assistPanel,
+      #checkpointBar,
+      #playControls,
+      #hintExplainBox,
+      #pauseOverlay,
+      #hintOverlaySvg,
+      footer,
+      .confetti-layer,
+      dialog {
+        display: none !important;
+      }
+
+      .print-header {
+        display: block !important;
+        text-align: center;
+        font-size: 16pt;
+        font-weight: 800;
+        color: #000000;
+        margin: 0 0 10mm;
+      }
+
+      .board-wrap {
+        max-width: 145mm !important;
+        width: 145mm !important;
+        margin: 0 auto !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .board {
+        border: 2pt solid #000000 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        filter: none !important;
+        background: #ffffff !important;
+      }
+
+      .board-coords-cols,
+      .board-coords-rows {
+        display: none !important;
+      }
+
+      .cell {
+        background: #ffffff !important;
+        background-image: none !important;
+        box-shadow: none !important;
+        outline: none !important;
+        border-color: #666666 !important;
+        color: #000000 !important;
+        font-size: 18pt !important;
+      }
+
+      .cell::before,
+      .cell::after {
+        display: none !important;
+      }
+
+      .cell.thick-right {
+        border-right: 2pt solid #000000 !important;
+      }
+
+      .cell.thick-bottom {
+        border-bottom: 2pt solid #000000 !important;
+      }
+
+      .cell.given-cell {
+        font-weight: 800 !important;
+        color: #000000 !important;
+      }
+
+      .cell.user-input,
+      .cell.hint-cell,
+      .cell.tentative-cell {
+        font-weight: 400 !important;
+        color: #444444 !important;
+        text-decoration: none !important;
+        font-style: normal !important;
+      }
+
+      .memo-num {
+        color: #555555 !important;
+        background: transparent !important;
+        font-size: 7pt !important;
+      }
+    }
+
     /* 動きを減らす設定のユーザーにはアニメーションを控える */
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -1832,6 +2212,7 @@
         <div class="logo" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
         <h1>数独</h1>
         <div class="header-tools">
+          <button type="button" id="printBtn" class="icon-btn" aria-label="問題を印刷" title="印刷">🖨️</button>
           <button type="button" id="soundToggleBtn" class="icon-btn" aria-label="効果音の切替" title="効果音"><span class="icon-anim">🔊</span></button>
           <button type="button" id="themeToggleBtn" class="icon-btn" aria-label="テーマの切替" title="テーマ"><span class="icon-anim">☀️</span></button>
         </div>
@@ -1871,7 +2252,10 @@
 
     <div class="play-area">
       <div class="status-bar">
-        <span id="statusText">読み込み中…</span>
+        <div class="status-left">
+          <span id="statusText">読み込み中…</span>
+          <button type="button" id="assistToggleBtn" class="mini-btn" aria-expanded="false" aria-controls="assistPanel">補助</button>
+        </div>
         <div class="timer-group">
           <span id="timerDisplay" class="timer-display" aria-label="経過時間">00:00</span>
           <button type="button" id="pauseBtn" class="mini-btn">一時停止</button>
@@ -1881,7 +2265,33 @@
       <div class="toast-row">
         <span id="toastText" class="toast" aria-live="polite"></span>
         <span id="modeHelp" aria-live="polite" hidden></span>
+        <button type="button" id="toastRedoBtn" class="mini-btn toast-redo-btn" hidden>やり直す</button>
       </div>
+
+      <div id="assistPanel" class="assist-panel" hidden aria-label="補助ツール">
+        <div class="assist-row">
+          <button type="button" id="digitLockBtn" class="mini-btn" aria-pressed="false">固定入力：OFF</button>
+          <button type="button" id="checkpointBtn" class="mini-btn">仮置き開始</button>
+          <button type="button" id="softHintBtn" class="mini-btn" aria-pressed="false">段階ヒント：OFF</button>
+          <button type="button" id="techGuideBtn" class="mini-btn">手筋図鑑</button>
+        </div>
+        <div class="assist-row">
+          <span class="assist-label">色分け：</span>
+          <button type="button" class="mini-btn color-swatch-btn" data-color="1" aria-label="青で色分け">● 青</button>
+          <button type="button" class="mini-btn color-swatch-btn" data-color="2" aria-label="橙で色分け">▲ 橙</button>
+          <button type="button" class="mini-btn color-swatch-btn" data-color="3" aria-label="緑で色分け">■ 緑</button>
+          <button type="button" class="mini-btn color-swatch-btn" data-color="0" aria-label="選択マスの色を消す">消す</button>
+          <button type="button" id="clearColorsBtn" class="mini-btn">全消去</button>
+        </div>
+      </div>
+
+      <div id="checkpointBar" class="checkpoint-bar" hidden role="status">
+        <span id="checkpointStatus">仮置き中</span>
+        <button type="button" id="checkpointCommitBtn" class="mini-btn">確定</button>
+        <button type="button" id="checkpointRevertBtn" class="mini-btn">元に戻す</button>
+      </div>
+
+      <div id="printHeader" class="print-header" aria-hidden="true"></div>
 
       <div id="boardWrap" class="board-wrap">
         <div id="coordCols" class="board-coords-cols" aria-hidden="true">
@@ -1930,7 +2340,7 @@
       <div class="hint-explain-header">
         <div class="hint-explain-title-group">
           <span id="hintExplainTitle" class="hint-explain-title"></span>
-          <span id="hintTechBadge" class="hint-tech-badge"></span>
+          <button type="button" id="hintTechBadge" class="hint-tech-badge" title="手筋の解説を見る"></button>
         </div>
         <div class="hint-header-actions">
           <button type="button" id="hintMinimizeBtn" class="hint-min-btn" aria-expanded="true" aria-label="解説を折りたたんで入力ボタンを表示">▾ 入力へ</button>
@@ -1945,6 +2355,8 @@
         <div id="hintLegend" class="hint-legend" aria-hidden="true"></div>
         <div class="hint-footer-actions">
           <button type="button" id="hintConclusionBtn" class="mini-btn" hidden>結論を見る</button>
+          <button type="button" id="hintApplyElimsBtn" class="mini-btn" hidden>メモに反映</button>
+          <button type="button" id="hintRevealBtn" class="mini-btn hint-apply-btn" hidden>注目マスを見る</button>
           <button type="button" id="hintApplyBtn" class="mini-btn hint-apply-btn" hidden>この1手を入れる</button>
         </div>
       </div>
@@ -1954,11 +2366,16 @@
       <strong>キーボード操作</strong>
       <div class="shortcuts">
         <span><kbd>1〜9</kbd>数字を入力</span>
+        <span><kbd>Shift+1〜9</kbd>一時メモ</span>
         <span><kbd>矢印</kbd>マスを移動</span>
         <span><kbd>M</kbd>メモ切替</span>
         <span><kbd>A</kbd>自動メモ切替</span>
         <span><kbd>Delete</kbd>消す</span>
         <span><kbd>Ctrl/Cmd+Z</kbd>戻す</span>
+        <span><kbd>Ctrl/Cmd+Shift+Z</kbd>やり直す</span>
+        <span><kbd>H</kbd>ヒント</span>
+        <span><kbd>C</kbd>答え合わせ</span>
+        <span><kbd>P</kbd>一時停止</span>
         <span><kbd>Esc</kbd>解説・確認を閉じる</span>
       </div>
     </footer>
@@ -1970,6 +2387,17 @@
     <form method="dialog">
       <button class="btn btn-secondary" autofocus>解くのを続ける</button>
       <button type="button" id="revealAnswerBtn" class="btn btn-primary">答えを見る</button>
+    </form>
+  </dialog>
+
+  <dialog id="techDialog" class="answer-dialog tech-dialog" aria-labelledby="techDialogTitle">
+    <div class="tech-dialog-header">
+      <h2 id="techDialogTitle">手筋図鑑</h2>
+      <button type="button" id="techDialogCloseBtn" class="hint-close-btn" aria-label="手筋図鑑を閉じる">✕</button>
+    </div>
+    <div id="techDialogList" class="tech-dialog-list"></div>
+    <form method="dialog">
+      <button class="btn btn-secondary" autofocus>閉じる</button>
     </form>
   </dialog>
 
@@ -4443,15 +4871,85 @@
         return stuck;
       }
 
-      function generatePuzzleForLevel(rawLevel) {
+      function traceContradiction(board, assumeIdx, assumeDigit, maxSteps = 8) {
+        const init = initSolverState(board);
+        if (!init || init.grid[assumeIdx] !== 0) return null;
+        const { grid, cands } = init;
+        const bit = 1 << (assumeDigit - 1);
+        if ((cands[assumeIdx] & bit) === 0) return null;
+
+        const findZeroCand = (g, c) => {
+          for (let i = 0; i < 81; i++) {
+            if (g[i] === 0 && c[i] === 0) return i;
+          }
+          return -1;
+        };
+
+        const assumed = { idx: assumeIdx, digit: assumeDigit };
+        const chain = [];
+        if (!assignCell(grid, cands, assumeIdx, assumeDigit)) {
+          return { assumed, chain, conflictIdx: assumeIdx };
+        }
+        let zero = findZeroCand(grid, cands);
+        if (zero >= 0) return { assumed, chain, conflictIdx: zero };
+
+        for (let step = 0; step < maxSteps; step++) {
+          let move = null;
+          for (let i = 0; i < 81; i++) {
+            if (grid[i] === 0 && popcount(cands[i]) === 1) {
+              move = { idx: i, digit: singleDigit(cands[i]) };
+              break;
+            }
+          }
+          if (!move) {
+            for (let u = 0; u < UNITS.length && !move; u++) {
+              const cells = UNITS[u].cells;
+              for (let d = 1; d <= 9; d++) {
+                const db = 1 << (d - 1);
+                let target = -1;
+                let count = 0;
+                for (let k = 0; k < 9; k++) {
+                  const idx = cells[k];
+                  if (grid[idx] === d) { count = -1; break; }
+                  if (grid[idx] === 0 && (cands[idx] & db)) {
+                    target = idx;
+                    count++;
+                    if (count > 1) break;
+                  }
+                }
+                if (count === 0) {
+                  const conflictIdx = cells.find((idx) => grid[idx] === 0) ?? assumeIdx;
+                  return { assumed, chain, conflictIdx };
+                }
+                if (count === 1) {
+                  move = { idx: target, digit: d };
+                  break;
+                }
+              }
+            }
+          }
+          if (!move) return null;
+          chain.push(move);
+          if (!assignCell(grid, cands, move.idx, move.digit)) {
+            return { assumed, chain, conflictIdx: move.idx };
+          }
+          zero = findZeroCand(grid, cands);
+          if (zero >= 0) return { assumed, chain, conflictIdx: zero };
+        }
+        return null;
+      }
+
+      function generatePuzzleForLevel(rawLevel, budgetMs) {
         const targetLevel = normalizeLevel(rawLevel);
         const startTime = performance.now();
         const timeLimitMs = 700;
+        const effectiveLimit = Number.isFinite(timeLimitMs) && Number.isFinite(budgetMs) ? budgetMs : timeLimitMs;
+        const rank = { easy: 0, medium: 1, hard: 2, master: 3, expert: 4 };
         const maxAttempts = targetLevel === "master" ? 300 : (targetLevel === "hard" || targetLevel === "expert" ? 200 : 80);
         let bestCandidate = null;
         let attempts = 0;
 
-        while (attempts < maxAttempts && (performance.now() - startTime) < timeLimitMs) {
+        while (attempts < maxAttempts && (performance.now() - startTime) < effectiveLimit) {
           attempts++;
           const solution = generateSolvedBoard();
           const puzzle = solution.slice();
@@ -4478,6 +4976,24 @@
 
           let evaluation = evaluatePuzzle(puzzle);
           if (!evaluation) continue;
+
+          // 高難易度狙いで対称穴あけ後に目標未満なら、1マスずつの非対称穴あけを試す
+          if ((targetLevel === "hard" || targetLevel === "master" || targetLevel === "expert") &&
+              rank[evaluation.grade] < rank[targetLevel] && removed < maxHoles) {
+            for (const pos of positions) {
+              if (removed >= maxHoles) break;
+              if (puzzle[pos] === 0) continue;
+              const backup = puzzle[pos];
+              puzzle[pos] = 0;
+              if (countSolutions(puzzle, 2) === 1) {
+                removed++;
+              } else {
+                puzzle[pos] = backup;
+              }
+            }
+            const nextEval = evaluatePuzzle(puzzle);
+            if (nextEval) evaluation = nextEval;
+          }
 
           // 上級・達人（仮置きなし）を狙うとき、仮置きが必要になった盤面は
           // 詰まりマスを1つだけ戻して仮置き不要な目標難易度にできるか試す
@@ -4513,7 +5029,6 @@
           if (!bestCandidate) {
             bestCandidate = candidate;
           } else {
-            const rank = { easy: 0, medium: 1, hard: 2, master: 3, expert: 4 };
             const curDist = Math.abs(rank[evaluation.grade] - rank[targetLevel]);
             const bestDist = Math.abs(rank[bestCandidate.evaluation.grade] - rank[targetLevel]);
             if (curDist < bestDist || (curDist === bestDist && evaluation.score > bestCandidate.evaluation.score)) {
@@ -4535,13 +5050,28 @@
       }
 
       if (typeof document === "undefined") {
-        self.onmessage = ({ data }) => self.postMessage(Array.isArray(data)
-          ? validatePuzzle(data, 1500) : generatePuzzleForLevel(data));
+        if (typeof self !== "undefined") {
+          self.onmessage = ({ data }) => {
+            if (Array.isArray(data)) self.postMessage(validatePuzzle(data, 1500));
+            else if (data && typeof data === "object") self.postMessage(generatePuzzleForLevel(data.level, data.budgetMs));
+            else self.postMessage(generatePuzzleForLevel(data));
+          };
+          if (typeof self.__captureExports === "function") {
+            self.__captureExports({
+              UNITS, PEERS, ALL_CANDS, DIFFICULTY_META, normalizeLevel,
+              initSolverState, assignCell, applyCandidateElimination, stepHumanLogic,
+              createStats, evaluatePuzzle, generateSolvedBoard, countSolutions,
+              findLogicStuckCells, generatePuzzleForLevel, validatePuzzle,
+              traceContradiction
+            });
+          }
+        }
         return;
       }
       const appSource = document.currentScript.textContent;
 
       // ===== 状態管理（ステップ4：タイマー・Undo・自動保存・URL共有を追加） =====
+      const SOFT_HINT_KEY = "sudoku_soft_hint";
       const state = {
         level: "easy",
         puzzle: [],
@@ -4550,10 +5080,17 @@
         memos: [],
         autoMemoExcluded: Array(81).fill(0),
         hintMask: [],
+        cellColors: Array(81).fill(0),
+        checkpoint: null,
         history: [],        // Undo用履歴スタック
+        redoStack: [],      // Redo用履歴スタック
         selectedIdx: -1,
+        highlightDigit: 0,
+        digitLockMode: false,
+        lockedDigit: 0,
         memoMode: false,
         autoMemo: false,
+        softHint: false,
         checkErrors: false,
         hintsUsed: 0,
         answerViewed: false,
@@ -4565,8 +5102,12 @@
         showAnswer: false,
         hintExplanation: null
       };
+      try {
+        state.softHint = localStorage.getItem(SOFT_HINT_KEY) === "on";
+      } catch {}
 
       const boardWrapEl = document.getElementById("boardWrap");
+      const printHeaderEl = document.getElementById("printHeader");
       const coordColChips = Array.from(document.querySelectorAll("#coordCols .coord-chip"));
       const coordRowChips = Array.from(document.querySelectorAll("#coordRows .coord-chip"));
       const boardEl = document.getElementById("board");
@@ -4574,9 +5115,22 @@
       const pauseOverlayEl = document.getElementById("pauseOverlay");
       const resumeOverlayBtn = document.getElementById("resumeOverlayBtn");
       const statusTextEl = document.getElementById("statusText");
+      const assistToggleBtn = document.getElementById("assistToggleBtn");
+      const assistPanelEl = document.getElementById("assistPanel");
+      const digitLockBtn = document.getElementById("digitLockBtn");
+      const checkpointBtn = document.getElementById("checkpointBtn");
+      const softHintBtn = document.getElementById("softHintBtn");
+      const techGuideBtn = document.getElementById("techGuideBtn");
+      const colorSwatchBtns = Array.from(document.querySelectorAll(".color-swatch-btn"));
+      const clearColorsBtn = document.getElementById("clearColorsBtn");
+      const checkpointBarEl = document.getElementById("checkpointBar");
+      const checkpointStatusEl = document.getElementById("checkpointStatus");
+      const checkpointCommitBtn = document.getElementById("checkpointCommitBtn");
+      const checkpointRevertBtn = document.getElementById("checkpointRevertBtn");
       const timerDisplayEl = document.getElementById("timerDisplay");
       const pauseBtn = document.getElementById("pauseBtn");
       const toastTextEl = document.getElementById("toastText");
+      const toastRedoBtn = document.getElementById("toastRedoBtn");
       const clearBannerEl = document.getElementById("clearBanner");
       const errorBoxEl = document.getElementById("errorBox");
       const hintExplainBoxEl = document.getElementById("hintExplainBox");
@@ -4587,14 +5141,20 @@
       const hintExplainFooterEl = document.getElementById("hintExplainFooter");
       const hintLegendEl = document.getElementById("hintLegend");
       const hintConclusionBtn = document.getElementById("hintConclusionBtn");
+      const hintApplyElimsBtn = document.getElementById("hintApplyElimsBtn");
+      const hintRevealBtn = document.getElementById("hintRevealBtn");
       const hintApplyBtn = document.getElementById("hintApplyBtn");
       const hintMinimizeBtn = document.getElementById("hintMinimizeBtn");
       const hintCloseBtn = document.getElementById("hintCloseBtn");
       const playControlsEl = document.getElementById("playControls");
       const mobileLayoutMq = window.matchMedia("(max-width: 819px)");
+      const printBtn = document.getElementById("printBtn");
       const generateBtn = document.getElementById("generateBtn");
       const toggleAnswerBtn = document.getElementById("toggleAnswerBtn");
       const answerDialog = document.getElementById("answerDialog");
+      const techDialog = document.getElementById("techDialog");
+      const techDialogList = document.getElementById("techDialogList");
+      const techDialogCloseBtn = document.getElementById("techDialogCloseBtn");
       const copyBtn = document.getElementById("copyBtn");
       const shareUrlBtn = document.getElementById("shareUrlBtn");
       const undoBtn = document.getElementById("undoBtn");
@@ -4700,6 +5260,8 @@
         themeToggleBtn.title = dark ? "ダークモード（押すとライトモード）" : "ライトモード（押すとダークモード）";
         themeToggleBtn.setAttribute("aria-label", themeToggleBtn.title);
         themeToggleBtn.setAttribute("aria-pressed", String(dark));
+        const meta = document.getElementById("themeColorMeta");
+        if (meta) meta.setAttribute("content", dark ? "#0f1222" : "#4f46e5");
       }
 
       let themeSwitchTimer = null;
@@ -4852,17 +5414,20 @@
         clearTimeout(toastTimer);
         toastTextEl.classList.remove("show");
         toastTextEl.textContent = "";
+        toastRedoBtn.hidden = true;
       }
 
-      function showToast(message) {
+      function showToast(message, opts = {}) {
         toastTextEl.textContent = message;
         toastTextEl.classList.remove("show");
         void toastTextEl.offsetWidth; // アニメーションを再始動させる
         toastTextEl.classList.add("show");
+        toastRedoBtn.hidden = !(opts.redo && state.redoStack.length > 0 && canEditBoard());
         if (toastTimer) clearTimeout(toastTimer);
         toastTimer = setTimeout(() => {
           toastTextEl.classList.remove("show");
-        }, 2500);
+          toastRedoBtn.hidden = true;
+        }, opts.redo ? 4000 : 2500);
       }
 
       // ===== タイマー制御 =====
@@ -4937,31 +5502,69 @@
       }
 
       // ===== Undo（1手戻す） =====
-      function pushHistory(preserveHint = false) {
-        if (!preserveHint) state.hintExplanation = null;
-        state.history.push({
+      // ===== Undo / Redo（戻す・やり直す） =====
+      function cloneCheckpoint(cp) {
+        if (!cp) return null;
+        return {
+          userBoard: cp.userBoard.slice(),
+          memos: cp.memos.slice(),
+          autoMemoExcluded: cp.autoMemoExcluded.slice(),
+          hintMask: cp.hintMask.slice()
+        };
+      }
+
+      function captureSnapshot() {
+        return {
           userBoard: state.userBoard.slice(),
           memos: state.memos.slice(),
           autoMemoExcluded: state.autoMemoExcluded.slice(),
-          hintMask: state.hintMask.slice()
-        });
+          hintMask: state.hintMask.slice(),
+          cellColors: state.cellColors.slice(),
+          checkpoint: cloneCheckpoint(state.checkpoint)
+        };
+      }
+
+      function restoreSnapshot(snap) {
+        state.userBoard = snap.userBoard.slice();
+        state.memos = snap.memos.slice();
+        state.autoMemoExcluded = (snap.autoMemoExcluded || Array(81).fill(0)).slice();
+        state.hintMask = snap.hintMask.slice();
+        state.cellColors = (snap.cellColors || Array(81).fill(0)).slice();
+        state.checkpoint = cloneCheckpoint(snap.checkpoint);
+      }
+
+      function pushHistory(preserveHint = false) {
+        if (!preserveHint) state.hintExplanation = null;
+        state.history.push(captureSnapshot());
         if (state.history.length > 60) {
           state.history.shift();
         }
+        state.redoStack = [];
       }
 
       function undoLastMove() {
         if (!canEditBoard() || state.history.length === 0) return;
-        const prev = state.history.pop();
-        state.userBoard = prev.userBoard;
-        state.memos = prev.memos;
-        state.autoMemoExcluded = prev.autoMemoExcluded || Array(81).fill(0);
-        state.hintMask = prev.hintMask;
+        state.redoStack.push(captureSnapshot());
+        if (state.redoStack.length > 60) state.redoStack.shift();
+        restoreSnapshot(state.history.pop());
         state.hintExplanation = null;
         state.checkErrors = false;
         saveProgress();
         renderBoard();
-        showToast("1手戻しました");
+        showToast("1手戻しました", { redo: true });
+      }
+
+      function redoLastMove() {
+        if (!canEditBoard() || state.redoStack.length === 0) return;
+        state.history.push(captureSnapshot());
+        if (state.history.length > 60) state.history.shift();
+        restoreSnapshot(state.redoStack.pop());
+        state.hintExplanation = null;
+        state.checkErrors = false;
+        checkCompletion();
+        saveProgress();
+        renderBoard();
+        showToast("1手やり直しました");
       }
 
       // ===== URLハッシュ共有と localStorage 自動保存 =====
@@ -5216,6 +5819,8 @@
             autoMemo: state.autoMemo,
             autoMemoExcluded: state.autoMemoExcluded,
             hintMask: state.hintMask,
+            cellColors: state.cellColors,
+            checkpoint: state.checkpoint,
             hintsUsed: state.hintsUsed,
             elapsedSeconds: state.elapsedSeconds,
             clockEpoch: state.clockEpoch,
@@ -5226,6 +5831,7 @@
             clockEpoch: Math.max(Date.now(), state.clockEpoch + 1),
             userBoard: state.puzzle.slice(), memos: Array(81).fill(0),
             autoMemoExcluded: Array(81).fill(0), hintMask: Array(81).fill(false),
+            cellColors: Array(81).fill(0), checkpoint: null,
             elapsedSeconds: 0, hintsUsed: 0, answerViewed: false, cleared: false
           });
           const json = JSON.stringify(payload);
@@ -5310,6 +5916,16 @@
           valid(d.userBoard, 9) && d.puzzle.every((v,i) => !v || v === d.userBoard[i]);
       }
 
+      function validCheckpoint(cp, puzzle) {
+        return Boolean(
+          cp && typeof cp === "object" &&
+          valid(cp.userBoard, 9) && puzzle.every((v, i) => !v || v === cp.userBoard[i]) &&
+          valid(cp.memos, ALL_CANDS) &&
+          valid(cp.autoMemoExcluded, ALL_CANDS) &&
+          Array.isArray(cp.hintMask) && cp.hintMask.length === 81 && cp.hintMask.every(v => typeof v === "boolean")
+        );
+      }
+
       async function loadSavedProgress(id, knownEvaluation) {
         snapshot = null;
         unreadableRevision = null;
@@ -5359,6 +5975,8 @@
             autoMemo: d.autoMemo === true,
             autoMemoExcluded: valid(d.autoMemoExcluded, ALL_CANDS) ? d.autoMemoExcluded : Array(81).fill(0),
             hintMask: d.puzzle.map((n,i) => !n && d.hintMask?.[i] === true && d.userBoard[i] === evaluation.solution[i]),
+            cellColors: valid(d.cellColors, 3) ? d.cellColors : Array(81).fill(0),
+            checkpoint: validCheckpoint(d.checkpoint, d.puzzle) ? cloneCheckpoint(d.checkpoint) : null,
             hintsUsed: counter(d.hintsUsed), elapsedSeconds, clockEpoch: counter(d.clockEpoch),
             answerViewed: d.answerViewed === true
           };
@@ -5433,27 +6051,28 @@
         else showToast(state.autoMemo ? "自動メモをONにしました" : "自動メモをOFFにしました");
       }
 
-      function inputNumber(num) {
+      function inputNumber(num, opts = {}) {
         if (!canEditBoard()) return;
-        const idx = state.selectedIdx;
+        const idx = typeof opts.idx === "number" ? opts.idx : state.selectedIdx;
         if (idx < 0 || state.puzzle[idx] !== 0) {
           showToast("入力したい空きマスを選んでください");
           return;
         }
 
+        const useMemo = opts.toggleMemo ? !state.memoMode : state.memoMode;
         const bit = 1 << (num - 1);
-        if (state.memoMode && state.userBoard[idx]) {
+        if (useMemo && state.userBoard[idx]) {
           showToast("数字を消してからメモを入力してください");
           return;
         }
-        if (state.memoMode && state.autoMemo && !(computeCellCandidates(state.userBoard, idx) & bit)) {
+        if (useMemo && state.autoMemo && !(computeCellCandidates(state.userBoard, idx) & bit)) {
           showToast("その数字は同じ行・列・ブロックにすでにあります");
           return;
         }
-        pushHistory(state.memoMode);
+        pushHistory(useMemo);
         state.checkErrors = false;
         let completedUnits = 0;
-        if (state.memoMode) {
+        if (useMemo) {
           const masks = state.autoMemo ? state.autoMemoExcluded : state.memos;
           masks[idx] ^= bit;
         } else {
@@ -5481,6 +6100,11 @@
         }
 
         checkCompletion();
+        if (state.cleared) {
+          state.lockedDigit = 0;
+          state.highlightDigit = 0;
+          state.checkpoint = null;
+        }
         if (!state.cleared && completedUnits > 0) playSound(playUnitSound, completedUnits);
         saveProgress();
         renderBoard();
@@ -5582,10 +6206,7 @@
 
       function formatHintTechnique(prepTechs, finalTech) {
         if (prepTechs.length === 0) return finalTech;
-        const lead = prepTechs.length <= 2
-          ? prepTechs.join("、")
-          : `${prepTechs[0]}ほか${prepTechs.length - 1}種`;
-        return `${lead} → ${finalTech}`;
+        return `${prepTechs.join("、")} → ${finalTech}`;
       }
 
       function getHintMemoMasks() {
@@ -5952,6 +6573,7 @@
         // 3. このヒントで扱う手筋だけでは確定しない場合（仮置き・背理法）
         let bestIdx = -1;
         let bestCount = 10;
+        const bivalueCandidates = [];
         for (let i = 0; i < 81; i++) {
           if (grid[i] === 0) {
             const cnt = popcount(baseCands[i]);
@@ -5959,30 +6581,91 @@
               bestCount = cnt;
               bestIdx = i;
             }
+            if (cnt === 2) bivalueCandidates.push(i);
           }
         }
         if (bestIdx === -1) return null;
 
-        const correctDigit = state.solution[bestIdx];
-        const allDigits = maskToDigits(baseCands[bestIdx]);
+        let chosenIdx = bestIdx;
+        let chosenTraces = null;
+        const canTraceCell = (idx) => {
+          const solDigit = state.solution[idx];
+          if (!(solDigit >= 1 && solDigit <= 9) || (baseCands[idx] & (1 << (solDigit - 1))) === 0) return null;
+          const wrongDigits = maskToDigits(baseCands[idx]).filter((d) => d !== solDigit);
+          if (wrongDigits.length === 0) return null;
+          const traces = [];
+          for (const d of wrongDigits) {
+            const tr = traceContradiction(board, idx, d, 8);
+            if (!tr) return null;
+            traces.push(tr);
+          }
+          return traces;
+        };
+
+        const searchOrder = [bestIdx, ...bivalueCandidates.filter((i) => i !== bestIdx)];
+        let bestTraceCost = Infinity;
+        for (let k = 0; k < searchOrder.length; k++) {
+          const candIdx = searchOrder[k];
+          const traces = canTraceCell(candIdx);
+          if (!traces) continue;
+          const cost = traces.reduce((sum, tr) => sum + tr.chain.length, 0);
+          if (cost < bestTraceCost) {
+            bestTraceCost = cost;
+            chosenIdx = candIdx;
+            chosenTraces = traces;
+            if (candIdx === bestIdx && cost <= 6) break;
+          }
+        }
+
+        const correctDigit = state.solution[chosenIdx];
+        const allDigits = maskToDigits(baseCands[chosenIdx]);
         const otherDigits = allDigits.filter((d) => d !== correctDigit);
-        const previewSummary = allDigits.length > 1
-          ? `論理的な手筋だけでは直接決まらない局面です。まずは候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）に注目して、仮置き（背理法）で絞り込んでみてください。`
-          : `他の候補を仮置きして矛盾を確かめると、${formatCellPos(bestIdx)}の数字を絞り込めます。`;
+        const steps = [];
+        const stepDetails = [];
+        if (chosenTraces) {
+          for (const tr of chosenTraces) {
+            const chainStr = tr.chain.length > 0
+              ? tr.chain.map((m) => `${formatCellPos(m.idx)}=${m.digit}`).join(" → ") + " → "
+              : "";
+            const text = `【背理法】${formatCellPos(chosenIdx)}=${tr.assumed.digit} を仮置き → ${chainStr}${formatCellPos(tr.conflictIdx)} で候補が消えて矛盾`;
+            const focusCells = [chosenIdx, ...tr.chain.map((m) => m.idx)];
+            steps.push(text);
+            stepDetails.push({
+              tech: "仮置き（背理法）",
+              text,
+              unitCells: [],
+              focusCells,
+              elimCells: [tr.conflictIdx],
+              elims: [],
+              keepCands: [{ idx: chosenIdx, mask: 1 << (tr.assumed.digit - 1) }],
+              visual: {
+                kind: "contradiction",
+                cells: [...focusCells, tr.conflictIdx],
+                conflictIdx: tr.conflictIdx
+              }
+            });
+          }
+        }
+
+        const previewSummary = chosenTraces
+          ? `候補 {${allDigits.join(", ")}} の ${formatCellPos(chosenIdx)} で他の候補を仮置きすると矛盾が生じます。各ステップを押すと連鎖を確認できます。`
+          : allDigits.length > 1
+            ? `論理的な手筋だけでは直接決まらない局面です。まずは候補が最も少ない ${formatCellPos(chosenIdx)}（候補: {${allDigits.join(", ")}}）に注目して、仮置き（背理法）で絞り込んでみてください。`
+            : `他の候補を仮置きして矛盾を確かめると、${formatCellPos(chosenIdx)}の数字を絞り込めます。`;
         const summary = otherDigits.length > 0
-          ? `論理的な手筋だけでは直接決まらない局面です。候補が最も少ない ${formatCellPos(bestIdx)}（候補: {${allDigits.join(", ")}}）で ${otherDigits.join(" や ")} を仮置きして進めると矛盾が生じるため、${correctDigit} に決まります。`
-          : `他の候補を仮置きすると矛盾が生じるため、${formatCellPos(bestIdx)}は ${correctDigit} に決まります。`;
+          ? `論理的な手筋だけでは直接決まらない局面です。候補が最も少ない ${formatCellPos(chosenIdx)}（候補: {${allDigits.join(", ")}}）で ${otherDigits.join(" や ")} を仮置きして進めると矛盾が生じるため、${correctDigit} に決まります。`
+          : `他の候補を仮置きすると矛盾が生じるため、${formatCellPos(chosenIdx)}は ${correctDigit} に決まります。`;
 
         return {
-          target: bestIdx,
+          target: chosenIdx,
           digit: correctDigit,
           technique: "仮置き（背理法）",
-          steps: [],
-          stepDetails: [],
+          steps,
+          stepDetails,
           finalHighlight: {
             unitCells: [],
             blockerCells: [],
-            target: bestIdx
+            target: chosenIdx
           },
           previewSummary,
           summary
@@ -5991,7 +6674,7 @@
 
       function getActiveHintOverlay() {
         const exp = state.hintExplanation;
-        if (!exp || state.showAnswer || state.paused) return null;
+        if (!exp || exp.stage === "nudge" || state.showAnswer || state.paused) return null;
         const unitSet = new Set();
         const focusSet = new Set();
         const elimSet = new Set();
@@ -6251,6 +6934,22 @@
               x: rc * 100 + 6, y: rr * 100 + 6, width: 88, height: 88, rx: 8,
               class: "ho-warning-rect"
             }));
+          } else if (v.kind === "contradiction") {
+            const pts = v.cells || [];
+            for (let i = 0; i + 1 < pts.length; i++) {
+              if (pts[i] !== pts[i + 1]) addLink(shapeLayer, pts[i], pts[i + 1], "ho-weak-link");
+            }
+            if (pts.length > 0) {
+              const sp = cellCenter(pts[0]);
+              shapeLayer.appendChild(makeSvg("circle", { cx: sp.x, cy: sp.y, r: 42, class: "ho-pivot-ring" }));
+            }
+            if (v.conflictIdx >= 0) {
+              const cr = Math.floor(v.conflictIdx / 9), cc = v.conflictIdx % 9;
+              shapeLayer.appendChild(makeSvg("rect", {
+                x: cc * 100 + 6, y: cr * 100 + 6, width: 88, height: 88, rx: 8,
+                class: "ho-warning-rect"
+              }));
+            }
           } else if (v.kind === "bugPlusOne" && v.target >= 0) {
             const r = Math.floor(v.target / 9), c = v.target % 9;
             const b = Math.floor(r / 3) * 3 + Math.floor(c / 3);
@@ -6342,6 +7041,112 @@
         }
       }
 
+      const TECH_LABELS = [
+        ["jellyfish", "Jellyfish"], ["swordfish", "Swordfish"], ["finnedXWing", "Finned X-Wing"],
+        ["simpleColoring", "Simple Coloring"], ["remotePairs", "Remote Pairs"], ["emptyRectangle", "Empty Rectangle"],
+        ["wWing", "W-Wing"], ["xyzWing", "XYZ-Wing"], ["twoStringKite", "2-String Kite"], ["skyscraper", "Skyscraper"],
+        ["bugPlusOne", "BUG+1"], ["uniqueRectangle", "Unique Rectangle"], ["xyWing", "XY-Wing"], ["xWing", "X-Wing"],
+        ["hiddenQuad", "隠れたクワッド"], ["nakedQuad", "裸のクワッド"],
+        ["hiddenTriple", "隠れたトリプル"], ["nakedTriple", "裸のトリプル"],
+        ["hiddenPair", "隠れたペア"], ["nakedPair", "裸のペア"],
+        ["boxLine", "ボックス・ライン削減"], ["pointing", "ポインティング"],
+        ["hiddenSingle", "隠れたシングル"], ["nakedSingle", "裸のシングル"],
+        ["guesses", "仮置き"]
+      ];
+
+      const TECHNIQUE_GUIDE = [
+        { name: "裸のシングル", tier: "初級", summary: "同じ行・列・ブロックに他の8数字が揃い、候補が1つだけになったマスを確定する。" },
+        { name: "隠れたシングル", tier: "初級", summary: "ある行・列・ブロックの中で、その数字を入れられる空きマスが1つだけになった場所を確定する。" },
+        { name: "ポインティング", tier: "中級", summary: "ブロック内で特定数字の候補が1行（または1列）に並ぶとき、同じ行・列の他ブロックからその候補を除外する。" },
+        { name: "ボックス・ライン削減", tier: "中級", summary: "行または列の中で特定数字の候補が1ブロック内だけにあるとき、そのブロックの他マスから候補を除外する。" },
+        { name: "裸のペア", tier: "中級", summary: "同じ範囲の2マスが同じ2候補だけを持つとき、同じ範囲の他マスからその2候補を除外する。" },
+        { name: "隠れたペア", tier: "中級", summary: "同じ範囲で2つの数字が同じ2マスだけに現れるとき、その2マスから他の候補を除外する。" },
+        { name: "裸のトリプル", tier: "上級", summary: "同じ範囲の3マスの候補の和集合が3数字のとき、同じ範囲の他マスからその3候補を除外する。" },
+        { name: "隠れたトリプル", tier: "上級", summary: "同じ範囲で3つの数字が同じ3マスだけに現れるとき、その3マスから他の候補を除外する。" },
+        { name: "裸のクワッド", tier: "上級", summary: "同じ範囲の4マスの候補の和集合が4数字のとき、同じ範囲の他マスからその4候補を除外する。" },
+        { name: "隠れたクワッド", tier: "上級", summary: "同じ範囲で4つの数字が同じ4マスだけに現れるとき、その4マスから他の候補を除外する。" },
+        { name: "X-Wing", tier: "上級", summary: "2行（または2列）で特定数字の候補が同じ2列（2行）にだけ並ぶとき、交差する列（行）の他マスから除外する。" },
+        { name: "XY-Wing", tier: "上級", summary: "2候補のPivot {A,B} と両方を見るWing {A,C}, {B,C} により、両Wingに共通で見えるマスから C を除外する。" },
+        { name: "Unique Rectangle", tier: "上級", summary: "2行2列2ブロックの長方形が2数字の2通りにだけなると唯一解に反するため、その状態を避けるように候補を削る。" },
+        { name: "BUG+1", tier: "上級", summary: "全空きマスのうち1マスだけ3候補で他がすべて2候補のとき、各範囲で奇数回現れる候補に確定する。" },
+        { name: "Finned X-Wing", tier: "達人", summary: "X-Wing の片側に同じブロック内の余分な候補（Fin）があるとき、Fin とX-Wing両方が影響するマスから除外する。" },
+        { name: "Skyscraper", tier: "達人", summary: "2本の強いリンクの片側が同じ行（列）で揃うとき、反対側の2マス両方から見えるマスの候補を除外する。" },
+        { name: "2-String Kite", tier: "達人", summary: "行の強いリンクと列の強いリンクが1つのブロック内でつながるとき、両端から共通に見えるマスを除外する。" },
+        { name: "XYZ-Wing", tier: "達人", summary: "3候補のPivot {A,B,C} と2つのWing {A,C}, {B,C} の3マスすべてから見えるマスから C を除外する。" },
+        { name: "W-Wing", tier: "達人", summary: "同じ2候補 {A,B} の2マスが片方の数字の強いリンクで結ばれるとき、両方から見えるマスのもう片方を除外する。" },
+        { name: "Empty Rectangle", tier: "達人", summary: "ブロック内の候補が十字形に収まるとき、他の行（列）の強いリンクと組み合わせて交点マスの候補を除外する。" },
+        { name: "Remote Pairs", tier: "達人", summary: "同じ2候補のマスが偶数長以上のチェーンで結ばれるとき、偶奇両方の端から見えるマスの2候補を除外する。" },
+        { name: "Simple Coloring", tier: "達人", summary: "強いリンクで候補を2色に塗り分け、同色が同じ範囲に出るか、両色を見るマスの候補を除外する。" },
+        { name: "Swordfish", tier: "達人", summary: "3行（3列）の特定数字の候補が合計3列（3行）以内に収まるとき、その列（行）の他マスから除外する。" },
+        { name: "Jellyfish", tier: "達人", summary: "4行（4列）の特定数字の候補が合計4列（4行）以内に収まるとき、その列（行）の他マスから除外する。" },
+        { name: "仮置き（背理法）", tier: "超上級", summary: "論理手筋で直接進まない局面で、候補の少ないマスの1候補を仮置きして矛盾が生じることを確かめ、残る候補に絞る。" }
+      ];
+
+      function openTechGuide(rawName = "") {
+        const terms = String(rawName || "").split(/[→、]/).map((s) => s.trim()).filter(Boolean);
+        techDialogList.replaceChildren();
+        let scrollTarget = null;
+        for (const item of TECHNIQUE_GUIDE) {
+          const card = document.createElement("div");
+          const matched = terms.some((t) => t === item.name || t.includes(item.name) || (item.name === "仮置き（背理法）" && t.includes("背理法")));
+          card.className = "tech-item" + (matched ? " highlight" : "");
+          const head = document.createElement("div");
+          head.className = "tech-item-head";
+          const strong = document.createElement("strong");
+          strong.textContent = item.name;
+          const tier = document.createElement("span");
+          tier.className = "tech-item-tier";
+          tier.textContent = item.tier;
+          head.append(strong, tier);
+          const p = document.createElement("p");
+          p.textContent = item.summary;
+          card.append(head, p);
+          techDialogList.appendChild(card);
+          if (matched && !scrollTarget) scrollTarget = card;
+        }
+        if (!techDialog.open) techDialog.showModal();
+        if (scrollTarget) scrollTarget.scrollIntoView({ block: "center" });
+        else techDialogList.scrollTop = 0;
+      }
+
+      function getApplicableHintElims(exp) {
+        if (!exp || exp.isWarning || exp.stage !== "preview") return [];
+        const details = exp.stepDetails || [];
+        const activeStep = typeof exp.activeStep === "number" ? exp.activeStep : -1;
+        const rawList = activeStep >= 0 && details[activeStep]
+          ? (details[activeStep].elims || [])
+          : details.flatMap((d) => d.elims || []);
+        const merged = new Map();
+        for (const item of rawList) {
+          if (!item || state.userBoard[item.idx] !== 0 || !item.mask) continue;
+          const cur = state.autoMemo
+            ? getDisplayMemoMask(item.idx)
+            : (state.memos[item.idx] !== 0 ? state.memos[item.idx] : computeCellCandidates(state.userBoard, item.idx));
+          const eff = item.mask & cur;
+          if (!eff) continue;
+          merged.set(item.idx, (merged.get(item.idx) || 0) | eff);
+        }
+        return Array.from(merged.entries(), ([idx, mask]) => ({ idx, mask }));
+      }
+
+      function applyHintElimsToMemos() {
+        if (!canEditBoard() || !state.hintExplanation) return;
+        const elims = getApplicableHintElims(state.hintExplanation);
+        if (elims.length === 0) return;
+        pushHistory(true);
+        for (const { idx, mask } of elims) {
+          if (state.autoMemo) {
+            state.autoMemoExcluded[idx] |= mask;
+          } else {
+            if (state.memos[idx] === 0) state.memos[idx] = computeCellCandidates(state.userBoard, idx);
+            state.memos[idx] &= ~mask;
+          }
+        }
+        saveProgress();
+        renderBoard();
+        showToast("除外候補をメモに反映しました");
+      }
+
       let renderedHintExp = null;
       let renderedLegendKey = "";
       function renderHintExplanation(overlay) {
@@ -6356,10 +7161,11 @@
         }
         const details = exp.stepDetails || [];
         const activeStep = typeof exp.activeStep === "number" ? exp.activeStep : -1;
-        if (renderedHintExp !== exp) {
+        if (renderedHintExp !== exp || hintExplainTitleEl.textContent !== exp.title || hintExplainSummaryEl.textContent !== exp.summary) {
           renderedHintExp = exp;
           if (hintExplainTitleEl.textContent !== exp.title) hintExplainTitleEl.textContent = exp.title;
           if (hintTechBadgeEl.textContent !== exp.technique) hintTechBadgeEl.textContent = exp.technique;
+          hintTechBadgeEl.disabled = Boolean(exp.isWarning);
           hintExplainStepsEl.innerHTML = "";
           if (exp.steps && exp.steps.length > 0) {
             hintExplainStepsEl.style.display = "block";
@@ -6399,9 +7205,11 @@
           });
         }
 
-        // 凡例とアクションボタン（プレビュー中の「この1手を入れる」、ステップ確認中の「結論を見る」）
+        // 凡例とアクションボタン
+        const isNudge = exp.stage === "nudge";
         const isPreview = exp.stage === "preview";
-        const showConclusion = !exp.isWarning && activeStep >= 0;
+        const showConclusion = !exp.isWarning && !isNudge && activeStep >= 0;
+        const canApplyElims = isPreview && !exp.isWarning && canEditBoard() && getApplicableHintElims(exp).length > 0;
         const items = [];
         if (overlay && !exp.isWarning) {
           if (overlay.target >= 0) items.push(["target", "注目マス"]);
@@ -6423,9 +7231,14 @@
           });
         }
         hintConclusionBtn.hidden = !showConclusion;
+        hintApplyElimsBtn.hidden = !canApplyElims;
+        hintApplyElimsBtn.disabled = !canEditBoard();
+        hintRevealBtn.hidden = !isNudge;
+        hintRevealBtn.disabled = !canEditBoard();
         hintApplyBtn.hidden = !isPreview;
         hintApplyBtn.disabled = !canEditBoard();
-        hintExplainFooterEl.hidden = hintLegendEl.childElementCount === 0 && hintConclusionBtn.hidden && hintApplyBtn.hidden;
+        hintExplainFooterEl.hidden = hintLegendEl.childElementCount === 0 && hintConclusionBtn.hidden &&
+          hintApplyElimsBtn.hidden && hintRevealBtn.hidden && hintApplyBtn.hidden;
 
         const isMinimized = Boolean(exp.minimized);
         hintMinimizeBtn.textContent = isMinimized ? "▲ 解説" : "▾ 入力へ";
@@ -6554,8 +7367,44 @@
         );
       }
 
+      function isHintNudgeActive() {
+        return Boolean(
+          state.hintExplanation &&
+          state.hintExplanation.stage === "nudge" &&
+          state.hintExplanation.boardKey === state.userBoard.join("") &&
+          state.hintExplanation.pendingHint
+        );
+      }
+
+      function promoteNudgeToPreview() {
+        if (!isHintNudgeActive()) return;
+        const hint = state.hintExplanation.pendingHint;
+        const pos = formatCellPos(hint.target);
+        state.selectedIdx = hint.target;
+        state.hintExplanation = {
+          stage: "preview",
+          title: `ヒント：${pos} に注目`,
+          technique: hint.technique,
+          steps: hint.steps,
+          stepDetails: hint.stepDetails,
+          finalHighlight: hint.finalHighlight,
+          activeStep: -1,
+          summary: hint.previewSummary,
+          isWarning: false,
+          pendingHint: hint,
+          boardKey: state.userBoard.join("")
+        };
+        renderBoard();
+        showToast(`ヒント：${pos} に注目（${hint.technique}）`);
+        revealHint();
+      }
+
       function triggerHint() {
         if (!canEditBoard()) return;
+        if (isHintNudgeActive()) {
+          promoteNudgeToPreview();
+          return;
+        }
         if (isHintPreviewActive()) {
           applyHint();
           return;
@@ -6570,6 +7419,26 @@
         const hint = findLogicalHint(state.userBoard, state.selectedIdx, getHintMemoMasks());
         if (!hint) {
           showToast(state.userBoard.includes(0) ? "現在の盤面から次の1手を導けませんでした" : "すでにすべてのマスが正解です！");
+          return;
+        }
+
+        if (state.softHint) {
+          state.hintExplanation = {
+            stage: "nudge",
+            title: "ヒント：手筋のヒント",
+            technique: hint.technique,
+            steps: [],
+            stepDetails: [],
+            finalHighlight: null,
+            activeStep: -1,
+            summary: `この局面では「${hint.technique}」を使って次の1手へ進められます。`,
+            isWarning: false,
+            pendingHint: hint,
+            boardKey: state.userBoard.join("")
+          };
+          renderBoard();
+          showToast(`ヒント：${hint.technique}`);
+          revealHint();
           return;
         }
 
@@ -6646,6 +7515,11 @@
         const hintCompletedUnits = queueUnitCompleteFx(target);
 
         checkCompletion();
+        if (state.cleared) {
+          state.lockedDigit = 0;
+          state.highlightDigit = 0;
+          state.checkpoint = null;
+        }
         if (!state.cleared && hintCompletedUnits > 0) playSound(playUnitSound, hintCompletedUnits);
         saveProgress();
         renderBoard();
@@ -6700,6 +7574,8 @@
           const done = remaining === 0;
           btn.classList.toggle("completed", done);
           btn.classList.toggle("memo-mode", state.memoMode);
+          btn.classList.toggle("locked", state.digitLockMode && state.lockedDigit === n);
+          btn.classList.toggle("highlighted", !(state.digitLockMode && state.lockedDigit === n) && state.highlightDigit === n);
           const leftEl = btn.querySelector(".num-left");
           leftEl.textContent = done ? "✓" : "残" + remaining;
           btn.setAttribute("aria-label", [n, "残り" + remaining + "個", numberAction(n)].filter(Boolean).join("、"));
@@ -6721,12 +7597,20 @@
         });
       }
 
+      let renderedClearKey = "";
       function renderBoard() {
         const hasBoard = state.puzzle.length === 81 && state.userBoard.length === 81;
         const conflicts = !hasBoard || state.showAnswer ? new Set() : getConflictSet();
         const selectedVal = hasBoard && state.selectedIdx >= 0 ? state.userBoard[state.selectedIdx] : 0;
+        const activeDigit = state.lockedDigit || (selectedVal > 0 ? selectedVal : state.highlightDigit);
         const selectedPeers = hasBoard && state.selectedIdx >= 0 ? new Set(PEERS[state.selectedIdx]) : new Set();
         const hintOverlay = hasBoard ? getActiveHintOverlay() : null;
+
+        if (printHeaderEl) {
+          printHeaderEl.textContent = hasBoard && DIFFICULTY_META[state.level]
+            ? `数独（${DIFFICULTY_META[state.level].label}）`
+            : "数独";
+        }
 
         const memoCursor = state.memoMode && canEditBoard();
         boardEl.classList.toggle("paused-blur", state.paused);
@@ -6775,7 +7659,7 @@
           const label = value ? value + "、" + kind : mask ? "候補 " + maskToDigits(mask).join("、") : "空き";
           cell.setAttribute("aria-label", state.paused ? "一時停止中" :
             formatCellPos(i) + "、" + label + (conflicts.has(i) ? (state.checkErrors ? "、誤り" : "、重複") : ""));
-          const content = [value, mask, mask ? selectedVal : 0].join("/");
+          const content = [value, mask, mask ? activeDigit : 0].join("/");
           const changed = cell.dataset.content !== content;
           if (changed) {
             cell.dataset.content = content;
@@ -6791,9 +7675,12 @@
             }
           } else {
             if (given !== 0) cell.classList.add("given-cell");
+            if (state.cellColors[i] >= 1 && state.cellColors[i] <= 3) {
+              cell.classList.add("mark-color-" + state.cellColors[i]);
+            }
             if (i === state.selectedIdx) {
               cell.classList.add("selected");
-            } else if (selectedVal > 0 && currentVal === selectedVal) {
+            } else if (activeDigit > 0 && currentVal === activeDigit) {
               cell.classList.add("same-num");
             } else if (selectedPeers.has(i)) {
               cell.classList.add("peer");
@@ -6816,6 +7703,9 @@
             } else if (currentVal !== 0) {
               if (changed) cell.textContent = String(currentVal);
               cell.classList.add(state.hintMask[i] ? "hint-cell" : "user-input");
+              if (state.checkpoint && state.checkpoint.userBoard[i] !== currentVal) {
+                cell.classList.add("tentative-cell");
+              }
             } else if (changed && displayMemo !== 0) {
               const memoGrid = document.createElement("div");
               memoGrid.className = "memo-grid";
@@ -6824,7 +7714,7 @@
                 m.className = "memo-num";
                 const has = (displayMemo & (1 << (d - 1))) !== 0;
                 m.textContent = has ? String(d) : "";
-                if (has && d === selectedVal) m.classList.add("hl");
+                if (has && d === activeDigit) m.classList.add("hl");
                 memoGrid.appendChild(m);
               }
               cell.appendChild(memoGrid);
@@ -6885,7 +7775,7 @@
         boardEl.inert = state.paused || busy || !hasBoard;
         savedGames.inert = busy;
         keepLocal.disabled = loadOther.disabled = generating || retryingSave;
-        copyBtn.disabled = shareUrlBtn.disabled = generating || !hasBoard;
+        copyBtn.disabled = shareUrlBtn.disabled = printBtn.disabled = generating || !hasBoard;
         restartBtn.disabled = busy || !hasBoard || unreadableRevision !== null;
         generateBtn.disabled = busy;
         diffButtons.forEach(btn => btn.disabled = busy);
@@ -6894,6 +7784,29 @@
         const controlsLocked = busy || state.paused || state.showAnswer || !hasBoard;
         const boardLocked = !canEditBoard();
         numButtons.forEach(btn => btn.disabled = boardLocked);
+        digitLockBtn.textContent = state.digitLockMode ? "固定入力：ON" : "固定入力：OFF";
+        digitLockBtn.classList.toggle("active", state.digitLockMode);
+        digitLockBtn.setAttribute("aria-pressed", String(state.digitLockMode));
+        digitLockBtn.disabled = boardLocked;
+        softHintBtn.textContent = state.softHint ? "段階ヒント：ON" : "段階ヒント：OFF";
+        softHintBtn.classList.toggle("active", state.softHint);
+        softHintBtn.setAttribute("aria-pressed", String(state.softHint));
+        softHintBtn.disabled = busy;
+        techGuideBtn.disabled = busy;
+        checkpointBtn.textContent = state.checkpoint ? "仮置き中" : "仮置き開始";
+        checkpointBtn.classList.toggle("active", Boolean(state.checkpoint));
+        checkpointBtn.disabled = boardLocked || Boolean(state.checkpoint);
+        const selColorable = hasBoard && state.selectedIdx >= 0;
+        colorSwatchBtns.forEach((btn) => { btn.disabled = boardLocked || !selColorable; });
+        clearColorsBtn.disabled = boardLocked || !state.cellColors.some(Boolean);
+        const showCpBar = Boolean(state.checkpoint) && !state.paused && !state.showAnswer && !state.cleared;
+        checkpointBarEl.hidden = !showCpBar;
+        if (showCpBar) {
+          const diffCount = state.userBoard.filter((v, i) => v !== state.checkpoint.userBoard[i]).length;
+          checkpointStatusEl.textContent = `仮置き中（${diffCount}マス変更）`;
+        }
+        checkpointCommitBtn.disabled = boardLocked;
+        checkpointRevertBtn.disabled = boardLocked;
         const selIdx = state.selectedIdx;
         const canRestoreCand = state.autoMemo && hasBoard && selIdx >= 0 && state.puzzle[selIdx] === 0 &&
           state.userBoard[selIdx] === 0 && state.autoMemoExcluded[selIdx] !== 0;
@@ -6905,9 +7818,10 @@
         memoToggleBtn.disabled = boardLocked;
         autoMemoToggleBtn.disabled = boardLocked;
         eraseBtn.disabled = boardLocked || !canEraseCell;
+        const nudgeActive = isHintNudgeActive() && !boardLocked;
         const previewActive = isHintPreviewActive() && !boardLocked;
-        hintBtn.textContent = previewActive ? "この1手を入れる" : "1手ヒント";
-        hintBtn.classList.toggle("active-hint", previewActive);
+        hintBtn.textContent = nudgeActive ? "注目マスを見る" : previewActive ? "この1手を入れる" : "1手ヒント";
+        hintBtn.classList.toggle("active-hint", nudgeActive || previewActive);
         hintBtn.disabled = boardLocked;
         checkBtn.disabled = controlsLocked;
 
@@ -6917,10 +7831,39 @@
         }
 
         if (state.cleared) {
-          clearBannerEl.textContent = `🎉 クリア！ タイム ${formatTime(state.elapsedSeconds)}（ヒント使用：${state.hintsUsed}回${state.answerViewed ? "・答え表示あり" : ""}）`;
+          const stats = state.evaluation?.stats;
+          const score = state.evaluation?.score ?? "";
+          const key = `${state.puzzle.join("")}|${state.elapsedSeconds}|${state.hintsUsed}|${state.answerViewed}|${score}`;
+          if (renderedClearKey !== key) {
+            renderedClearKey = key;
+            clearBannerEl.replaceChildren();
+            clearBannerEl.appendChild(document.createTextNode(
+              `🎉 クリア！ タイム ${formatTime(state.elapsedSeconds)}（ヒント使用：${state.hintsUsed}回${state.answerViewed ? "・答え表示あり" : ""}）`
+            ));
+            if (state.evaluation && stats) {
+              const details = document.createElement("details");
+              details.className = "clear-stats";
+              const summary = document.createElement("summary");
+              summary.textContent = `問題分析（スコア ${state.evaluation.score}）`;
+              const list = document.createElement("div");
+              list.className = "clear-stats-list";
+              for (const [k, label] of TECH_LABELS) {
+                const count = stats[k];
+                if (count > 0) {
+                  const chip = document.createElement("span");
+                  chip.className = "clear-stat-chip";
+                  chip.textContent = `${label} ×${count}`;
+                  list.appendChild(chip);
+                }
+              }
+              details.append(summary, list);
+              clearBannerEl.appendChild(details);
+            }
+          }
           clearBannerEl.classList.add("visible");
         } else {
-          clearBannerEl.textContent = "";
+          renderedClearKey = "";
+          clearBannerEl.replaceChildren();
           clearBannerEl.classList.remove("visible");
         }
 
@@ -6944,10 +7887,13 @@
           memos: result.memos || Array(81).fill(0),
           autoMemoExcluded: result.autoMemoExcluded || Array(81).fill(0),
           hintMask: result.hintMask || Array(81).fill(false),
+          cellColors: result.cellColors ? result.cellColors.slice() : Array(81).fill(0),
+          checkpoint: cloneCheckpoint(result.checkpoint),
           autoMemo: result.autoMemo ?? state.autoMemo, memoMode: empty >= 0 && result.memoMode === true,
           hintsUsed: result.hintsUsed || 0, elapsedSeconds: result.elapsedSeconds || 0,
           clockEpoch: result.clockEpoch || 0,
-          answerViewed: !!result.answerViewed, history: [], hintExplanation: null,
+          answerViewed: !!result.answerViewed, history: [], redoStack: [],
+          highlightDigit: 0, lockedDigit: 0, hintExplanation: null,
           checkErrors: false, paused: false, showAnswer: false, cleared: false
         });
         savedGames.open = false;
@@ -6976,6 +7922,7 @@
         fx.enter = true;
         renderBoard();
         startTimer();
+        if (!generating) schedulePrefetch(state.level);
       }
 
       function listGames() {
@@ -6990,7 +7937,8 @@
             d.updatedAt = counter(d.updatedAt);
             if (typeof d.level !== "string") d.level = null;
             // Loading can recover the board without damaged notes. Don't auto-delete it.
-            d.damagedNotes = [d.memos, d.autoMemoExcluded].some(a => a != null && !valid(a, ALL_CANDS));
+            d.damagedNotes = [d.memos, d.autoMemoExcluded].some(a => a != null && !valid(a, ALL_CANDS)) ||
+              (d.cellColors != null && !valid(d.cellColors, 3));
             d.cleared = !d.userBoard.includes(0) && !!initSolverState(d.userBoard);
             games.push({ ...d, id, raw, time: restoredTime(id, d) });
           } catch { /* Skip damaged entries. */ }
@@ -7003,7 +7951,8 @@
         const latest = localStorage.getItem(latestKey);
         return games.slice(30).filter(g => !g.damagedNotes && g.id !== latest && g.id !== state.puzzle.join("") &&
           (g.cleared || (g.userBoard.join("") === g.id && !g.hintsUsed && !g.answerViewed &&
-            !g.memos?.some(Boolean) && !g.autoMemoExcluded?.some(Boolean))));
+            !g.memos?.some(Boolean) && !g.autoMemoExcluded?.some(Boolean) &&
+            !g.cellColors?.some(Boolean) && g.checkpoint == null)));
       }
 
       trimGames.onclick = () => {
@@ -7074,17 +8023,19 @@
         });
       };
 
-      function runWorker(data, timeoutMs) {
-        return new Promise((resolve, reject) => {
-          const url = URL.createObjectURL(new Blob([appSource], { type: "text/javascript" }));
-          let worker, timeout, settled = false;
-          const cleanup = () => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timeout);
-            worker?.terminate();
-            URL.revokeObjectURL(url);
-          };
+      function startWorker(data, timeoutMs) {
+        const url = URL.createObjectURL(new Blob([appSource], { type: "text/javascript" }));
+        let worker, timeout, settled = false;
+        let resolveFn;
+        const cleanup = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          worker?.terminate();
+          URL.revokeObjectURL(url);
+        };
+        const promise = new Promise((resolve, reject) => {
+          resolveFn = resolve;
           try {
             worker = new Worker(url);
             timeout = setTimeout(() => {
@@ -7099,6 +8050,65 @@
             reject(err);
           }
         });
+        return {
+          promise,
+          cancel: () => {
+            if (!settled) {
+              cleanup();
+              resolveFn?.(null);
+            }
+          }
+        };
+      }
+
+      const prefetchedPuzzles = new Map();
+      let prefetchTimer = null;
+      let prefetchHandle = null;
+      let prefetchLevel = null;
+
+      function cancelPrefetch() {
+        if (prefetchTimer) {
+          clearTimeout(prefetchTimer);
+          prefetchTimer = null;
+        }
+        if (prefetchHandle) {
+          const handle = prefetchHandle;
+          prefetchHandle = null;
+          prefetchLevel = null;
+          handle.cancel();
+        }
+      }
+
+      function schedulePrefetch(level = state.level) {
+        if (generating || blocked || document.hidden || !DIFFICULTY_META[level] || prefetchedPuzzles.has(level)) return;
+        if (prefetchLevel === level && prefetchHandle) return;
+        cancelPrefetch();
+        prefetchTimer = setTimeout(() => {
+          prefetchTimer = null;
+          if (generating || blocked || document.hidden || prefetchedPuzzles.has(level) || prefetchHandle) return;
+          prefetchLevel = level;
+          const handle = startWorker({ level, budgetMs: 1800 }, 6000);
+          prefetchHandle = handle;
+          handle.promise.then((res) => {
+            if (prefetchHandle === handle) {
+              prefetchHandle = null;
+              prefetchLevel = null;
+            }
+            if (res && res.evaluation && res.evaluation.grade === level && res.puzzle.join("") !== state.puzzle.join("")) {
+              prefetchedPuzzles.set(level, res);
+            }
+          }).catch(() => {
+            if (prefetchHandle === handle) {
+              prefetchHandle = null;
+              prefetchLevel = null;
+            }
+          });
+        }, 1500);
+      }
+
+      function runWorker(data, timeoutMs) {
+        cancelPrefetch();
+        return startWorker(data, timeoutMs).promise;
       }
 
       function generateAsync(level) {
@@ -7115,7 +8125,8 @@
           if (generating || blocked || !confirmDiscardUnsaved()) return;
           if (saveWarning.hidden && !state.cleared && state.puzzle.length && (state.history.length ||
               state.userBoard.some((n,i) => n !== state.puzzle[i]) ||
-              state.memos.some(Boolean) || state.autoMemoExcluded.some(Boolean)) &&
+              state.memos.some(Boolean) || state.autoMemoExcluded.some(Boolean) ||
+              state.cellColors.some(Boolean) || Boolean(state.checkpoint)) &&
               !confirm("新しい問題を作りますか？ 今の問題には「プレイ履歴・やり直し」やブラウザの戻る操作で戻れます。")) return;
           clearError();
           updateClock();
@@ -7125,8 +8136,15 @@
           generateBtn.textContent = "作成中…";
 
           try {
-            let result = await generateAsync(level);
-            if (result && result.evaluation.grade !== level) result = await generateAsync(level) || result;
+            let result = null;
+            const cached = prefetchedPuzzles.get(level);
+            if (cached && cached.puzzle.join("") !== state.puzzle.join("")) {
+              prefetchedPuzzles.delete(level);
+              result = cached;
+            } else {
+              result = await generateAsync(level);
+              if (result && result.evaluation.grade !== level) result = await generateAsync(level) || result;
+            }
             if (!result) throw new Error("Generation returned null");
             updateClock();
             await saveProgress(false);
@@ -7143,6 +8161,7 @@
             renderBoard();
             generateBtn.textContent = originalLabel;
             if (blocked) keepLocal.focus();
+            else schedulePrefetch(state.level);
           }
         } finally {
           switchingPuzzle = false;
@@ -7276,8 +8295,100 @@
         const idx = Number(cell.getAttribute("data-idx"));
         if (!Number.isNaN(idx)) {
           state.selectedIdx = idx;
+          if (state.userBoard[idx] > 0) state.highlightDigit = 0;
+          if (state.digitLockMode && state.lockedDigit > 0 && canEditBoard() && state.puzzle[idx] === 0) {
+            inputNumber(state.lockedDigit);
+            return;
+          }
           renderBoard();
         }
+      });
+
+      printBtn.addEventListener("click", () => window.print());
+      toastRedoBtn.addEventListener("click", redoLastMove);
+      assistToggleBtn.addEventListener("click", () => {
+        const open = assistPanelEl.hidden;
+        assistPanelEl.hidden = !open;
+        assistToggleBtn.setAttribute("aria-expanded", String(open));
+      });
+      digitLockBtn.addEventListener("click", () => {
+        if (!canEditBoard()) return;
+        state.digitLockMode = !state.digitLockMode;
+        if (!state.digitLockMode) state.lockedDigit = 0;
+        else if (state.highlightDigit > 0) {
+          state.lockedDigit = state.highlightDigit;
+          state.highlightDigit = 0;
+        }
+        renderBoard();
+      });
+      checkpointBtn.addEventListener("click", () => {
+        if (!canEditBoard() || state.checkpoint) return;
+        pushHistory(true);
+        state.checkpoint = {
+          userBoard: state.userBoard.slice(),
+          memos: state.memos.slice(),
+          autoMemoExcluded: state.autoMemoExcluded.slice(),
+          hintMask: state.hintMask.slice()
+        };
+        saveProgress();
+        renderBoard();
+        showToast("仮置きを開始しました");
+      });
+      checkpointCommitBtn.addEventListener("click", () => {
+        if (!canEditBoard() || !state.checkpoint) return;
+        pushHistory(true);
+        state.checkpoint = null;
+        saveProgress();
+        renderBoard();
+        showToast("仮置きを確定しました");
+      });
+      checkpointRevertBtn.addEventListener("click", () => {
+        if (!canEditBoard() || !state.checkpoint) return;
+        pushHistory(true);
+        const cp = cloneCheckpoint(state.checkpoint);
+        state.userBoard = cp.userBoard;
+        state.memos = cp.memos;
+        state.autoMemoExcluded = cp.autoMemoExcluded;
+        state.hintMask = cp.hintMask;
+        state.checkpoint = null;
+        state.checkErrors = false;
+        saveProgress();
+        renderBoard();
+        showToast("仮置き前に戻しました");
+      });
+      softHintBtn.addEventListener("click", () => {
+        state.softHint = !state.softHint;
+        try { localStorage.setItem(SOFT_HINT_KEY, state.softHint ? "on" : "off"); } catch {}
+        renderBoard();
+        showToast(state.softHint ? "段階ヒントをONにしました" : "段階ヒントをOFFにしました");
+      });
+      techGuideBtn.addEventListener("click", () => openTechGuide(""));
+      hintTechBadgeEl.addEventListener("click", () => {
+        if (!state.hintExplanation || state.hintExplanation.isWarning) return;
+        openTechGuide(state.hintExplanation.technique);
+      });
+      techDialogCloseBtn.addEventListener("click", () => {
+        if (techDialog.open) techDialog.close();
+      });
+      colorSwatchBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (!canEditBoard() || state.selectedIdx < 0) return;
+          const color = Number(btn.dataset.color);
+          const next = color === 0 ? 0 : (state.cellColors[state.selectedIdx] === color ? 0 : color);
+          if (state.cellColors[state.selectedIdx] === next) return;
+          pushHistory(true);
+          state.cellColors[state.selectedIdx] = next;
+          saveProgress();
+          renderBoard();
+        });
+      });
+      clearColorsBtn.addEventListener("click", () => {
+        if (!canEditBoard() || !state.cellColors.some(Boolean)) return;
+        pushHistory(true);
+        state.cellColors = Array(81).fill(0);
+        saveProgress();
+        renderBoard();
+        showToast("色分けをすべて消去しました");
       });
 
       diffButtons.forEach((btn) => {
@@ -7328,6 +8439,8 @@
 
       eraseBtn.addEventListener("click", eraseSelectedCell);
       hintBtn.addEventListener("click", triggerHint);
+      hintRevealBtn.addEventListener("click", promoteNudgeToPreview);
+      hintApplyElimsBtn.addEventListener("click", applyHintElimsToMemos);
       hintApplyBtn.addEventListener("click", applyHint);
       function closeHintExplanation() {
         const hadFocus = hintExplainBoxEl.contains(document.activeElement);
@@ -7375,27 +8488,94 @@
       checkBtn.addEventListener("click", runAnswerCheck);
 
       numButtons.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const num = Number(btn.getAttribute("data-num"));
-          if (num >= 1 && num <= 9) {
-            inputNumber(num);
+        let pressTimer = null;
+        let longPressed = false;
+        const num = Number(btn.getAttribute("data-num"));
+        const cancelPress = () => {
+          if (pressTimer) {
+            clearTimeout(pressTimer);
+            pressTimer = null;
           }
+        };
+        btn.addEventListener("pointerdown", () => {
+          longPressed = false;
+          if (!canEditBoard() || !(num >= 1 && num <= 9)) return;
+          cancelPress();
+          pressTimer = setTimeout(() => {
+            pressTimer = null;
+            longPressed = true;
+            if (state.digitLockMode && state.lockedDigit === num) {
+              state.digitLockMode = false;
+              state.lockedDigit = 0;
+            } else {
+              state.digitLockMode = true;
+              state.lockedDigit = num;
+              state.highlightDigit = 0;
+            }
+            renderBoard();
+          }, 450);
+        });
+        btn.addEventListener("pointerup", cancelPress);
+        btn.addEventListener("pointercancel", cancelPress);
+        btn.addEventListener("pointerleave", cancelPress);
+        btn.addEventListener("click", () => {
+          if (longPressed) { longPressed = false; return; }
+          if (!(num >= 1 && num <= 9) || !canEditBoard()) return;
+          if (state.digitLockMode) {
+            state.lockedDigit = state.lockedDigit === num ? 0 : num;
+            state.highlightDigit = 0;
+            renderBoard();
+            return;
+          }
+          if (state.selectedIdx < 0 || state.puzzle[state.selectedIdx] !== 0) {
+            state.highlightDigit = state.highlightDigit === num ? 0 : num;
+            renderBoard();
+            return;
+          }
+          inputNumber(num);
         });
       });
 
       document.addEventListener("keydown", (e) => {
-        if (answerDialog.open || blocked || generating || e.isComposing || state.puzzle.length !== 81) return;
+        if (answerDialog.open || techDialog.open || blocked || generating || e.isComposing || state.puzzle.length !== 81) return;
         const arrow = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key);
         if (e.repeat && !arrow) return;
+        if ((e.ctrlKey || e.metaKey) && ((e.shiftKey && (e.key === "z" || e.key === "Z")) || (!e.shiftKey && (e.key === "y" || e.key === "Y")))) {
+          e.preventDefault();
+          redoLastMove();
+          return;
+        }
         if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "z" || e.key === "Z")) {
           e.preventDefault();
           undoLastMove();
           return;
         }
+        if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === "p" || e.key === "P")) {
+          if (!pauseBtn.disabled || state.paused) {
+            e.preventDefault();
+            setPaused(!state.paused);
+          }
+          return;
+        }
         if (e.ctrlKey || e.metaKey || e.altKey || state.paused) return;
-        if (e.key === "Escape" && state.hintExplanation && !state.showAnswer) {
+        if (e.key === "Escape") {
+          if (state.hintExplanation && !state.showAnswer) {
+            e.preventDefault();
+            closeHintExplanation();
+            return;
+          }
+          if (state.lockedDigit || state.highlightDigit) {
+            e.preventDefault();
+            state.lockedDigit = 0;
+            state.highlightDigit = 0;
+            renderBoard();
+            return;
+          }
+        }
+        const digitCode = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+        if (e.shiftKey && digitCode) {
           e.preventDefault();
-          closeHintExplanation();
+          inputNumber(Number(digitCode[1]), { toggleMemo: true });
           return;
         }
         if (/^[1-9]$/.test(e.key)) {
@@ -7410,6 +8590,12 @@
         } else if (e.key === "a" || e.key === "A") {
           e.preventDefault();
           toggleAutoMemo();
+        } else if (e.key === "h" || e.key === "H") {
+          e.preventDefault();
+          triggerHint();
+        } else if (e.key === "c" || e.key === "C") {
+          e.preventDefault();
+          runAnswerCheck();
         } else if (arrow) {
           e.preventDefault();
           let idx = state.selectedIdx < 0 ? 0 : state.selectedIdx;
@@ -7428,6 +8614,21 @@
           }
         }
       });
+
+      if (location.protocol === "https:") {
+        try {
+          fetch("./manifest.webmanifest", { method: "HEAD" }).then((res) => {
+            if (!res.ok) return;
+            const link = document.createElement("link");
+            link.rel = "manifest";
+            link.href = "./manifest.webmanifest";
+            document.head.appendChild(link);
+            if ("serviceWorker" in navigator) {
+              navigator.serviceWorker.register("./sw.js").catch(() => {});
+            }
+          }).catch(() => {});
+        } catch {}
+      }
 
       initApp();
     })();

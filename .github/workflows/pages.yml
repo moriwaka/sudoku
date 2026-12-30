@@ -7,11 +7,13 @@ on:
     paths:
       - code_artifact.html
       - test.mjs
+      - test-solver.mjs
       - .github/workflows/pages.yml
   pull_request:
     paths:
       - code_artifact.html
       - test.mjs
+      - test-solver.mjs
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -29,6 +31,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Run solver unit tests
+        run: node test-solver.mjs
 
       - name: Run regression tests (Web Locks)
         run: node test.mjs
@@ -56,6 +61,61 @@ jobs:
         run: |
           mkdir -p _site
           cp code_artifact.html _site/index.html
+          cat <<'EOF' > _site/icon.svg
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+            <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f46e5"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs>
+            <rect width="64" height="64" rx="16" fill="url(#g)"/>
+            <g fill="#fff">
+              <rect x="11" y="11" width="12" height="12" rx="2.5"/>
+              <rect x="26" y="11" width="12" height="12" rx="2.5" opacity=".5"/>
+              <rect x="41" y="11" width="12" height="12" rx="2.5"/>
+              <rect x="11" y="26" width="12" height="12" rx="2.5" opacity=".5"/>
+              <rect x="26" y="26" width="12" height="12" rx="2.5"/>
+              <rect x="41" y="26" width="12" height="12" rx="2.5" opacity=".5"/>
+              <rect x="11" y="41" width="12" height="12" rx="2.5"/>
+              <rect x="26" y="41" width="12" height="12" rx="2.5" opacity=".5"/>
+              <rect x="41" y="41" width="12" height="12" rx="2.5"/>
+            </g>
+          </svg>
+          EOF
+          cat <<'EOF' > _site/manifest.webmanifest
+          {
+            "name": "数独",
+            "short_name": "数独",
+            "start_url": "./",
+            "display": "standalone",
+            "background_color": "#eef2ff",
+            "theme_color": "#4f46e5",
+            "icons": [
+              { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }
+            ]
+          }
+          EOF
+          cat <<'EOF' > _site/sw.js
+          const CACHE_NAME = "sudoku-v1";
+          const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
+          self.addEventListener("install", (event) => {
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+          });
+          self.addEventListener("activate", (event) => {
+            event.waitUntil(
+              caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+                .then(() => self.clients.claim())
+            );
+          });
+          self.addEventListener("fetch", (event) => {
+            if (event.request.method !== "GET" || !event.request.url.startsWith(self.location.origin)) return;
+            event.respondWith(
+              fetch(event.request).then((res) => {
+                if (res && res.ok) {
+                  const copy = res.clone();
+                  caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+                }
+                return res;
+              }).catch(() => caches.match(event.request))
+            );
+          });
+          EOF
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
