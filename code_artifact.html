@@ -611,6 +611,17 @@
       color: var(--amber-text);
     }
 
+    .hint-header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .hint-min-btn {
+      display: none;
+    }
+
     .hint-close-btn {
       appearance: none;
       border: none;
@@ -1505,27 +1516,272 @@
       .board-wrap { max-width: clamp(320px, calc(100vh - 300px), 440px); }
     }
 
+    /* スマホ・単一カラム幅：15ボタン下部固定ドック（B案：左3×3数字＋右2×3ツール）＆ヒントボトムシート */
+    @media (max-width: 819px) {
+      html {
+        scroll-padding-bottom: calc(var(--mobile-dock-h, 160px) + 12px);
+      }
+
+      .toast {
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .app {
+        background: var(--surface-solid);
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        animation: fade-in 0.35s var(--ease-out) both;
+        padding-bottom: calc(var(--mobile-dock-h, 160px) + 16px);
+      }
+
+      .play-controls {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 20;
+        max-width: none;
+        width: 100%;
+        margin: 0;
+        padding: 6px max(8px, calc((100% - 440px) / 2)) calc(8px + env(safe-area-inset-bottom, 0px));
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2.3fr);
+        gap: 6px;
+        background: color-mix(in srgb, var(--surface-solid) 94%, transparent);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-top: 1px solid var(--line);
+        box-shadow: 0 -6px 20px -10px rgba(15, 23, 42, 0.18);
+      }
+
+      :root[data-theme="dark"] .play-controls {
+        box-shadow: 0 -8px 24px -8px rgba(0, 0, 0, 0.55);
+      }
+
+      .play-controls .numpad {
+        grid-column: 1;
+        grid-row: 1;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-rows: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+      }
+
+      .play-controls .tool-row {
+        grid-column: 2;
+        grid-row: 1;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+      }
+
+      #autoMemoToggleBtn { grid-column: 1; grid-row: 1; }
+      #undoBtn           { grid-column: 2; grid-row: 1; }
+      #checkBtn          { grid-column: 1; grid-row: 2; }
+      #eraseBtn          { grid-column: 2; grid-row: 2; }
+      #hintBtn           { grid-column: 1; grid-row: 3; }
+      #memoToggleBtn     { grid-column: 2; grid-row: 3; }
+
+      .play-controls .num-btn {
+        min-height: 44px;
+        padding: 4px 0 13px;
+        border-radius: 9px;
+        font-size: 1.12rem;
+      }
+
+      .play-controls .tool-btn {
+        min-height: 44px;
+        padding: 3px 2px;
+        border-radius: 9px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1px;
+        font-size: 0.72rem;
+        line-height: 1.16;
+        overflow-wrap: anywhere;
+      }
+
+      .play-controls .tool-sep {
+        display: none;
+      }
+
+      .play-controls .tool-state {
+        font-size: 0.64rem;
+        font-weight: 700;
+        opacity: 0.85;
+        line-height: 1;
+      }
+
+      /* ヒント解説：下部ボタンの上に重ねる非モーダルボトムシート（盤面にかからない最大高さ） */
+      .hint-explain-box {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 30;
+        max-width: 520px;
+        width: 100%;
+        margin: 0 auto;
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+        border-radius: 16px 16px 0 0;
+        border-left-width: 1px;
+        border-bottom: none;
+        border-top: 3px solid var(--answer-text);
+        box-shadow: 0 -10px 28px -8px rgba(15, 23, 42, 0.28);
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      :root[data-theme="dark"] .hint-explain-box {
+        box-shadow: 0 -12px 32px -8px rgba(0, 0, 0, 0.65);
+      }
+
+      .hint-explain-box.visible {
+        display: flex;
+        animation: fade-in 0.2s var(--ease-out) both;
+      }
+
+      .hint-explain-box.warning {
+        border-left-color: var(--amber-line);
+        border-top-color: var(--amber-text);
+      }
+
+      .hint-explain-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+
+      .hint-min-btn {
+        display: inline-flex;
+        align-items: center;
+        appearance: none;
+        border: 1px solid color-mix(in srgb, var(--answer-text) 35%, var(--line));
+        background: var(--surface-solid);
+        color: var(--text);
+        font: inherit;
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 3px 8px;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+        line-height: 1.2;
+      }
+
+      .hint-explain-box.warning .hint-min-btn {
+        border-color: var(--amber-line);
+      }
+
+      .hint-explain-box.minimized {
+        left: 6px;
+        right: 6px;
+        bottom: calc(var(--mobile-dock-h, 140px) + 6px);
+        width: auto;
+        max-width: 440px;
+        padding: 6px 9px;
+        border-radius: 11px;
+        border: 1.5px solid var(--answer-text);
+        border-top-width: 1.5px;
+        box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.22);
+        max-height: none !important;
+      }
+
+      .hint-explain-box.minimized.warning {
+        border-color: var(--amber-text);
+      }
+
+      .hint-explain-box.minimized .hint-explain-header {
+        margin-bottom: 0;
+      }
+
+      .hint-explain-box.minimized .hint-explain-title-group {
+        flex-wrap: nowrap;
+        min-width: 0;
+        overflow: hidden;
+      }
+
+      .hint-explain-box.minimized .hint-explain-title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 0.78rem;
+      }
+
+      .hint-explain-box.minimized .hint-tech-badge,
+      .hint-explain-box.minimized .hint-explain-body,
+      .hint-explain-box.minimized .hint-explain-footer {
+        display: none;
+      }
+
+      body.mobile-hint-open .app {
+        padding-bottom: max(calc(var(--mobile-dock-h, 160px) + 16px), var(--mobile-hint-scroll-pad, 0px));
+      }
+    }
+
+    @media (min-width: 481px) and (max-width: 819px) {
+      .board-wrap {
+        max-width: clamp(280px, calc(100vh - 340px), 440px);
+      }
+    }
+
     @media (max-width: 480px) {
       body { padding: 0; }
       .app {
         border: none;
         border-radius: 0;
-        padding: 8px;
+        padding: 8px 8px calc(var(--mobile-dock-h, 152px) + 14px);
       }
       header, .controls, .board-wrap { margin-bottom: 6px; }
       h1 { font-size: 1.3rem; }
-      .controls, .play-controls { gap: 6px; }
+      .controls { gap: 6px; }
       .difficulty-group { padding: 2px; gap: 2px; }
       .diff-btn { padding: 6px 2px; font-size: 0.76rem; }
       .actions { grid-template-columns: repeat(3, 1fr); gap: 4px; }
       .actions .btn-primary { grid-column: 1 / -1; min-height: 36px; padding: 6px 8px; font-size: 0.85rem; }
       .actions .btn-secondary { min-height: 32px; padding: 4px 2px; font-size: 0.74rem; }
+      #savedGames summary { padding: 3px 0; }
+      .status-bar { margin-bottom: 2px; }
       .toast-row { margin-bottom: 3px; }
-      .play-controls { width: 100%; margin-bottom: 8px; }
-      .tool-row { gap: 4px; }
-      .tool-btn { padding: 6px 1px; min-height: 36px; }
-      .numpad { gap: 2px; }
-      .num-btn { min-height: 48px; border-radius: 8px; }
+      .play-controls {
+        padding-inline: 6px;
+        gap: 5px;
+      }
+      .play-controls .tool-btn {
+        font-size: 0.67rem;
+      }
+    }
+
+    @media (max-width: 819px) and (max-height: 740px) {
+      .play-controls {
+        padding-top: 5px;
+        padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+        gap: 5px;
+      }
+      .play-controls .numpad,
+      .play-controls .tool-row {
+        gap: 3px;
+      }
+      .play-controls .num-btn {
+        min-height: 38px;
+        padding: 2px 0 11px;
+        font-size: 1.05rem;
+      }
+      .play-controls .num-btn .num-left {
+        bottom: 2px;
+        font-size: 0.63rem;
+      }
+      .play-controls .tool-btn {
+        min-height: 38px;
+        padding: 2px 2px;
+      }
     }
 
     /* キーボード操作時のフォーカス表示 */
@@ -1533,7 +1789,9 @@
     .diff-btn:focus-visible,
     .tool-btn:focus-visible,
     .num-btn:focus-visible,
-    .mini-btn:focus-visible {
+    .mini-btn:focus-visible,
+    .hint-min-btn:focus-visible,
+    .hint-close-btn:focus-visible {
       outline: 2px solid var(--primary);
       outline-offset: 2px;
     }
@@ -1645,11 +1903,11 @@
       </div>
 
       <!-- 入力・メモ・戻す・ヒント・答え合わせ -->
-      <section class="play-controls" aria-label="数字入力とプレイ操作">
+      <section id="playControls" class="play-controls" aria-label="数字入力とプレイ操作">
         <div class="tool-row">
           <button type="button" id="undoBtn" class="tool-btn" disabled>戻す</button>
-          <button type="button" id="memoToggleBtn" class="tool-btn" aria-pressed="false">メモ：OFF</button>
-          <button type="button" id="autoMemoToggleBtn" class="tool-btn" aria-pressed="false">自動メモ：OFF</button>
+          <button type="button" id="memoToggleBtn" class="tool-btn" aria-pressed="false"><span class="tool-label">メモ</span><span class="tool-sep">：</span><span class="tool-state">OFF</span></button>
+          <button type="button" id="autoMemoToggleBtn" class="tool-btn" aria-pressed="false"><span class="tool-label">自動メモ</span><span class="tool-sep">：</span><span class="tool-state">OFF</span></button>
           <button type="button" id="eraseBtn" class="tool-btn">消す</button>
           <button type="button" id="hintBtn" class="tool-btn">1手ヒント</button>
           <button type="button" id="checkBtn" class="tool-btn">答え合わせ</button>
@@ -1674,10 +1932,15 @@
           <span id="hintExplainTitle" class="hint-explain-title"></span>
           <span id="hintTechBadge" class="hint-tech-badge"></span>
         </div>
-        <button type="button" id="hintCloseBtn" class="hint-close-btn" aria-label="解説を閉じる">✕</button>
+        <div class="hint-header-actions">
+          <button type="button" id="hintMinimizeBtn" class="hint-min-btn" aria-expanded="true" aria-label="解説を折りたたんで入力ボタンを表示">▾ 入力へ</button>
+          <button type="button" id="hintCloseBtn" class="hint-close-btn" aria-label="解説を閉じる">✕</button>
+        </div>
       </div>
-      <ol id="hintExplainSteps" class="hint-explain-steps"></ol>
-      <p id="hintExplainSummary" class="hint-explain-summary"></p>
+      <div class="hint-explain-body">
+        <ol id="hintExplainSteps" class="hint-explain-steps"></ol>
+        <p id="hintExplainSummary" class="hint-explain-summary"></p>
+      </div>
       <div id="hintExplainFooter" class="hint-explain-footer" hidden>
         <div id="hintLegend" class="hint-legend" aria-hidden="true"></div>
         <div class="hint-footer-actions">
@@ -4325,7 +4588,10 @@
       const hintLegendEl = document.getElementById("hintLegend");
       const hintConclusionBtn = document.getElementById("hintConclusionBtn");
       const hintApplyBtn = document.getElementById("hintApplyBtn");
+      const hintMinimizeBtn = document.getElementById("hintMinimizeBtn");
       const hintCloseBtn = document.getElementById("hintCloseBtn");
+      const playControlsEl = document.getElementById("playControls");
+      const mobileLayoutMq = window.matchMedia("(max-width: 819px)");
       const generateBtn = document.getElementById("generateBtn");
       const toggleAnswerBtn = document.getElementById("toggleAnswerBtn");
       const answerDialog = document.getElementById("answerDialog");
@@ -4334,6 +4600,8 @@
       const undoBtn = document.getElementById("undoBtn");
       const memoToggleBtn = document.getElementById("memoToggleBtn");
       const autoMemoToggleBtn = document.getElementById("autoMemoToggleBtn");
+      const memoStateEl = memoToggleBtn.querySelector(".tool-state");
+      const autoMemoStateEl = autoMemoToggleBtn.querySelector(".tool-state");
       const eraseBtn = document.getElementById("eraseBtn");
       const hintBtn = document.getElementById("hintBtn");
       const checkBtn = document.getElementById("checkBtn");
@@ -6081,8 +6349,9 @@
         if (!exp || state.showAnswer || state.paused) {
           renderedHintExp = null;
           renderedLegendKey = "";
-          hintExplainBoxEl.classList.remove("visible", "warning");
+          hintExplainBoxEl.classList.remove("visible", "warning", "minimized");
           hintExplainFooterEl.hidden = true;
+          syncMobileHintSheet(false);
           return;
         }
         const details = exp.stepDetails || [];
@@ -6110,6 +6379,7 @@
                   if (!state.hintExplanation) return;
                   state.hintExplanation.activeStep = state.hintExplanation.activeStep === idx ? -1 : idx;
                   renderBoard();
+                  revealHint();
                 });
                 li.appendChild(btn);
               } else {
@@ -6157,16 +6427,86 @@
         hintApplyBtn.disabled = !canEditBoard();
         hintExplainFooterEl.hidden = hintLegendEl.childElementCount === 0 && hintConclusionBtn.hidden && hintApplyBtn.hidden;
 
+        const isMinimized = Boolean(exp.minimized);
+        hintMinimizeBtn.textContent = isMinimized ? "▲ 解説" : "▾ 入力へ";
+        hintMinimizeBtn.setAttribute("aria-expanded", String(!isMinimized));
+        hintMinimizeBtn.setAttribute("aria-label", isMinimized ? "ヒントの解説を広げる" : "解説を折りたたんで入力ボタンを表示");
+        hintExplainBoxEl.classList.toggle("minimized", isMinimized);
         hintExplainBoxEl.classList.toggle("warning", Boolean(exp.isWarning));
         hintExplainBoxEl.classList.add("visible");
+        syncMobileHintSheet(false);
+      }
+
+      function syncMobileDockMetrics() {
+        if (!mobileLayoutMq.matches) {
+          document.documentElement.style.removeProperty("--mobile-dock-h");
+          return;
+        }
+        const h = Math.ceil(playControlsEl.getBoundingClientRect().height);
+        if (h > 0) document.documentElement.style.setProperty("--mobile-dock-h", `${h}px`);
+      }
+
+      let hintPreScrollY = null;
+
+      function syncMobileHintSheet(allowScroll = false) {
+        const visible = mobileLayoutMq.matches && hintExplainBoxEl.classList.contains("visible");
+        if (!visible) {
+          document.body.classList.remove("mobile-hint-open");
+          document.documentElement.style.removeProperty("--mobile-hint-scroll-pad");
+          hintExplainBoxEl.style.maxHeight = "";
+          if (hintPreScrollY !== null) {
+            const restoreY = hintPreScrollY;
+            hintPreScrollY = null;
+            window.scrollTo(0, restoreY);
+          }
+          return;
+        }
+        syncMobileDockMetrics();
+        const boardTopMargin = 14;
+        const boardBottomGap = 8;
+        const minimized = hintExplainBoxEl.classList.contains("minimized");
+        let boardRect = boardEl.getBoundingClientRect();
+        if (allowScroll && boardRect.top < boardTopMargin) {
+          window.scrollBy(0, Math.floor(boardRect.top - boardTopMargin));
+          boardRect = boardEl.getBoundingClientRect();
+        }
+        if (minimized) {
+          hintExplainBoxEl.style.maxHeight = "";
+          if (allowScroll) {
+            const miniRect = hintExplainBoxEl.getBoundingClientRect();
+            const overlap = Math.ceil(boardRect.bottom + 6 - miniRect.top);
+            const maxScrollUp = Math.max(0, Math.floor(boardRect.top - boardTopMargin));
+            if (overlap > 0 && maxScrollUp > 0) {
+              if (hintPreScrollY === null) hintPreScrollY = window.scrollY;
+              const pad = Math.ceil(Math.max(0, window.innerHeight - boardRect.height - boardTopMargin));
+              document.documentElement.style.setProperty("--mobile-hint-scroll-pad", `${pad}px`);
+              document.body.classList.add("mobile-hint-open");
+              window.scrollBy(0, Math.min(overlap, maxScrollUp));
+            }
+          }
+          return;
+        }
+
+        hintExplainBoxEl.style.maxHeight = "";
+        const neededHeight = Math.ceil(hintExplainBoxEl.scrollHeight);
+        const availNow = Math.floor(window.innerHeight - boardRect.bottom - boardBottomGap);
+        if (allowScroll && neededHeight > availNow && boardRect.top > boardTopMargin) {
+          if (hintPreScrollY === null) hintPreScrollY = window.scrollY;
+          const pad = Math.ceil(Math.max(0, window.innerHeight - boardRect.height - boardTopMargin));
+          document.documentElement.style.setProperty("--mobile-hint-scroll-pad", `${pad}px`);
+          document.body.classList.add("mobile-hint-open");
+          const desiredScroll = Math.min(neededHeight - availNow, Math.floor(boardRect.top - boardTopMargin));
+          if (desiredScroll > 0) window.scrollBy(0, desiredScroll);
+          boardRect = boardEl.getBoundingClientRect();
+        }
+        const avail = Math.floor(window.innerHeight - boardRect.bottom - boardBottomGap);
+        const cap = Math.floor(window.innerHeight * 0.78);
+        const maxH = Math.max(96, Math.min(cap, avail));
+        hintExplainBoxEl.style.maxHeight = `${maxH}px`;
       }
 
       function revealHint() {
-        if (window.matchMedia("(min-width: 820px)").matches) return;
-        // Show the explanation without scrolling the keypad off a short screen.
-        const overflow = hintExplainBoxEl.getBoundingClientRect().bottom - innerHeight;
-        const top = boardEl.getBoundingClientRect().top;
-        if (overflow > 0 && top > 0) window.scrollBy(0, Math.min(overflow + 8, top));
+        syncMobileHintSheet(true);
       }
 
       function findWrongInputIdx() {
@@ -6531,10 +6871,10 @@
         timerDisplayEl.textContent = formatTime(state.elapsedSeconds);
         pauseBtn.textContent = state.paused ? "再開" : "一時停止";
         toggleAnswerBtn.textContent = state.showAnswer ? "答えを隠す" : "答えを表示";
-        memoToggleBtn.textContent = state.memoMode ? "メモ：ON" : "メモ：OFF";
+        memoStateEl.textContent = state.memoMode ? "ON" : "OFF";
         memoToggleBtn.classList.toggle("active", state.memoMode);
         memoToggleBtn.setAttribute("aria-pressed", String(state.memoMode));
-        autoMemoToggleBtn.textContent = state.autoMemo ? "自動メモ：ON" : "自動メモ：OFF";
+        autoMemoStateEl.textContent = state.autoMemo ? "ON" : "OFF";
         autoMemoToggleBtn.classList.toggle("active-auto", state.autoMemo);
         autoMemoToggleBtn.setAttribute("aria-pressed", String(state.autoMemo));
         modeHelp.hidden = !memoCursor;
@@ -6586,6 +6926,7 @@
 
         syncDifficultyButtons();
         renderNumpadCounts();
+        syncMobileDockMetrics();
         renderHintOverlaySvg(hintOverlay);
         renderHintExplanation(hintOverlay);
       }
@@ -7007,7 +7348,30 @@
           else hintCloseBtn.focus({ preventScroll: true });
         }
       });
+      hintMinimizeBtn.addEventListener("click", () => {
+        if (!state.hintExplanation) return;
+        state.hintExplanation.minimized = !state.hintExplanation.minimized;
+        renderBoard();
+        syncMobileHintSheet(true);
+      });
       hintCloseBtn.addEventListener("click", closeHintExplanation);
+      let mobileLayoutRaf = 0;
+      const scheduleMobileLayoutSync = () => {
+        if (mobileLayoutRaf) return;
+        mobileLayoutRaf = requestAnimationFrame(() => {
+          mobileLayoutRaf = 0;
+          syncMobileDockMetrics();
+          syncMobileHintSheet(false);
+        });
+      };
+      window.addEventListener("resize", scheduleMobileLayoutSync);
+      window.addEventListener("scroll", scheduleMobileLayoutSync, { passive: true });
+      if (mobileLayoutMq.addEventListener) {
+        mobileLayoutMq.addEventListener("change", () => {
+          syncMobileDockMetrics();
+          syncMobileHintSheet(false);
+        });
+      }
       checkBtn.addEventListener("click", runAnswerCheck);
 
       numButtons.forEach((btn) => {

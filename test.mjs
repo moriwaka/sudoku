@@ -140,6 +140,34 @@ try {
         return [r.left,r.top,r.width,r.height];
       });
       const normal=measure();
+      const dockPos=getComputedStyle(playControls).position;
+      const toolRow=playControls.querySelector('.tool-row');
+      if (innerWidth<820) {
+        if (dockPos!=='fixed') throw Error('mobile dock not fixed');
+        const br=board.getBoundingClientRect(), dr=playControls.getBoundingClientRect();
+        const nr=numpad.getBoundingClientRect(), tr=toolRow.getBoundingClientRect();
+        if (br.bottom>dr.top+0.5) throw Error('board overlaps mobile dock');
+        if (nr.right>tr.left+0.5) throw Error('numpad not left of tools');
+        const numTops=new Set([...numpad.children].map(el=>Math.round(el.getBoundingClientRect().top)));
+        const numLefts=new Set([...numpad.children].map(el=>Math.round(el.getBoundingClientRect().left)));
+        if (numTops.size!==3 || numLefts.size!==3) throw Error('mobile numpad not 3x3');
+        const allBtns=[...playControls.querySelectorAll('button')];
+        if (allBtns.length!==15) throw Error('expected 15 dock buttons');
+        for (const el of allBtns) {
+          const r=el.getBoundingClientRect();
+          if (r.top<0 || r.bottom>innerHeight || r.left<0 || r.right>innerWidth) throw Error('dock button clipped');
+        }
+        const posOf=el=>{ const r=el.getBoundingClientRect(); return [Math.round(r.left),Math.round(r.top)]; };
+        if (posOf(autoMemoToggleBtn)[0]>=posOf(undoBtn)[0] || posOf(checkBtn)[0]>=posOf(eraseBtn)[0] ||
+            posOf(hintBtn)[0]>=posOf(memoToggleBtn)[0]) throw Error('tool column order');
+        if (!(posOf(autoMemoToggleBtn)[1]<posOf(checkBtn)[1] && posOf(checkBtn)[1]<posOf(hintBtn)[1]) ||
+            !(posOf(undoBtn)[1]<posOf(eraseBtn)[1] && posOf(eraseBtn)[1]<posOf(memoToggleBtn)[1])) throw Error('tool row order');
+      } else {
+        if (dockPos!=='static') throw Error('desktop dock should not be fixed');
+        if (Math.round(numpad.children[0].getBoundingClientRect().top)!==Math.round(numpad.children[8].getBoundingClientRect().top)) {
+          throw Error('desktop numpad not single row');
+        }
+      }
       const selected=board.querySelector('.cell.selected');
       const normalBorder=getComputedStyle(selected,'::after').borderTopColor;
       memoToggleBtn.click();
@@ -867,11 +895,22 @@ try {
     if (chips.some(c => { const r = c.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.top < 0; })) throw Error('coord clipped');
     if (numpad.getBoundingClientRect().bottom > innerHeight || board.getBoundingClientRect().top < 0 ||
         hintExplainBox.getBoundingClientRect().bottom > innerHeight) throw Error('preview layout');
+    if (getComputedStyle(hintExplainBox).position !== 'fixed') throw Error('mobile hint not fixed sheet');
+    if (hintExplainBox.getBoundingClientRect().top < board.getBoundingClientRect().bottom - 0.5) throw Error('preview overlaps board');
+    hintMinimizeBtn.click();
+    if (!hintExplainBox.classList.contains('minimized') || hintMinimizeBtn.getAttribute('aria-expanded') !== 'false') throw Error('hint minimize failed');
+    const miniRect = hintExplainBox.getBoundingClientRect();
+    const dockRect = playControls.getBoundingClientRect();
+    if (miniRect.bottom > dockRect.top + 0.5 || miniRect.top < board.getBoundingClientRect().bottom - 0.5) throw Error('minimized hint layout');
     memoToggleBtn.click();
     game.inputNumber(s.solution[s.selectedIdx]);
-    if (s.hintExplanation?.stage !== 'preview') throw Error('memo cleared preview');
+    if (s.hintExplanation?.stage !== 'preview' || !hintExplainBox.classList.contains('minimized')) throw Error('memo cleared preview');
     game.inputNumber(s.solution[s.selectedIdx]);
     memoToggleBtn.click();
+    hintMinimizeBtn.click();
+    if (hintExplainBox.classList.contains('minimized') || hintMinimizeBtn.getAttribute('aria-expanded') !== 'true') throw Error('hint expand failed');
+    if (hintExplainBox.getBoundingClientRect().top < board.getBoundingClientRect().bottom - 0.5 ||
+        hintExplainBox.getBoundingClientRect().bottom > innerHeight) throw Error('re-expanded hint layout');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     if (s.hintExplanation || boardWrap.classList.contains('hint-coords') || hintBtn.textContent !== '1手ヒント') throw Error('esc close');
     if (hintOverlaySvg.classList.contains('visible') || hintOverlaySvg.childElementCount !== 0) throw Error('esc overlay clear');
@@ -907,11 +946,19 @@ try {
       s.hintExplanation = null;
       game.renderBoard();
       hintBtn.click();
+      const chainSheet = hintExplainBox.getBoundingClientRect();
+      const chainBoardRect = board.getBoundingClientRect();
+      const chainDockRect = playControls.getBoundingClientRect();
+      if (chainSheet.height <= chainDockRect.height) throw Error('long hint did not expand past dock');
+      if (chainSheet.top < chainBoardRect.bottom - 0.5 || chainSheet.bottom > innerHeight || chainBoardRect.top < 0) throw Error('long hint sheet layout');
+      if ([...document.querySelectorAll('.coord-chip')].some(c => c.getBoundingClientRect().top < 0)) throw Error('long hint clipped coord');
       const stepBtns = [...hintExplainSteps.querySelectorAll('.hint-step-btn')];
       if (stepBtns.length !== 4 || !hintConclusionBtn.hidden) throw Error('step buttons');
       stepBtns[0].click();
       if (s.hintExplanation.activeStep !== 0 || hintConclusionBtn.hidden ||
           !board.querySelector('.hint-focus') || !board.querySelector('.hint-elim')) throw Error('step highlight');
+      const stepSheet = hintExplainBox.getBoundingClientRect();
+      if (stepSheet.top < board.getBoundingClientRect().bottom - 0.5 || stepSheet.bottom > innerHeight) throw Error('step sheet layout');
       hintConclusionBtn.click();
       if (s.hintExplanation.activeStep !== -1 || !hintConclusionBtn.hidden) throw Error('conclusion reset');
 
@@ -999,6 +1046,18 @@ try {
     return true;
   })()`), true);
   console.log('two-stage hint, board highlights, coords and step switching OK');
+
+  await send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+  assert.equal(await run(`(() => {
+    hintBtn.click();
+    const ok = getComputedStyle(hintExplainBox).position === 'static' &&
+      getComputedStyle(hintMinimizeBtn).display === 'none' &&
+      hintExplainBox.getBoundingClientRect().right <= board.getBoundingClientRect().left + 0.5 &&
+      !document.body.classList.contains('mobile-hint-open');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    return ok && !hintExplainBox.classList.contains('visible');
+  })()`), true);
+  await send('Emulation.setDeviceMetricsOverride',{width:320,height:700,deviceScaleFactor:1,mobile:true});
 
   const advCases = [
     ['裸のトリプル', 'nakedTriple', 'master', '968010250002598600051062090803900506090046030600835902080603120006000380030080467'],
