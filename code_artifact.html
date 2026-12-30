@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#4f46e5" id="themeColorMeta">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%237c3aed'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cg fill='%23fff'%3E%3Crect x='11' y='11' width='12' height='12' rx='2.5'/%3E%3Crect x='26' y='11' width='12' height='12' rx='2.5' opacity='.5'/%3E%3Crect x='41' y='11' width='12' height='12' rx='2.5'/%3E%3Crect x='11' y='26' width='12' height='12' rx='2.5' opacity='.5'/%3E%3Crect x='26' y='26' width='12' height='12' rx='2.5'/%3E%3Crect x='41' y='26' width='12' height='12' rx='2.5' opacity='.5'/%3E%3Crect x='11' y='41' width='12' height='12' rx='2.5'/%3E%3Crect x='26' y='41' width='12' height='12' rx='2.5' opacity='.5'/%3E%3Crect x='41' y='41' width='12' height='12' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
   <title>数独</title>
@@ -2408,13 +2410,13 @@
     (function () {
       const STORAGE_KEY = "sudoku_generator_progress_v1";
 
-      const DIFFICULTY_META = {
+      const DIFFICULTY_META = Object.assign(Object.create(null), {
         easy:   { label: "初級" },
         medium: { label: "中級" },
         hard:   { label: "上級" },
         master: { label: "達人" },
         expert: { label: "超上級" }
-      };
+      });
 
       const normalizeLevel = (lvl) => lvl === "simple" ? "easy" : lvl;
 
@@ -5230,7 +5232,7 @@
         confettiLayerEl.appendChild(frag);
         if (confettiTimer) clearTimeout(confettiTimer);
         confettiTimer = setTimeout(() => {
-          confettiLayerEl.innerHTML = "";
+          confettiLayerEl.replaceChildren();
           confettiTimer = null;
         }, 4500);
       }
@@ -5242,7 +5244,7 @@
       const soundToggleBtn = document.getElementById("soundToggleBtn");
 
       function setIcon(btn, icon) {
-        btn.innerHTML = "";
+        btn.replaceChildren();
         const span = document.createElement("span");
         span.className = "icon-anim";
         span.textContent = icon;
@@ -7166,7 +7168,7 @@
           if (hintExplainTitleEl.textContent !== exp.title) hintExplainTitleEl.textContent = exp.title;
           if (hintTechBadgeEl.textContent !== exp.technique) hintTechBadgeEl.textContent = exp.technique;
           hintTechBadgeEl.disabled = Boolean(exp.isWarning);
-          hintExplainStepsEl.innerHTML = "";
+          hintExplainStepsEl.replaceChildren();
           if (exp.steps && exp.steps.length > 0) {
             hintExplainStepsEl.style.display = "block";
             exp.steps.forEach((stepText, idx) => {
@@ -7934,13 +7936,23 @@
             const d = JSON.parse(raw);
             const id = key.slice(prefix.length);
             if (!/^[0-9]{81}$/.test(id) || !validBoard(d, id)) continue;
-            d.updatedAt = counter(d.updatedAt);
-            if (typeof d.level !== "string") d.level = null;
+            const updatedAt = counter(d.updatedAt);
+            const level = typeof d.level === "string" ? d.level : null;
             // Loading can recover the board without damaged notes. Don't auto-delete it.
-            d.damagedNotes = [d.memos, d.autoMemoExcluded].some(a => a != null && !valid(a, ALL_CANDS)) ||
+            const damagedNotes = [d.memos, d.autoMemoExcluded].some(a => a != null && !valid(a, ALL_CANDS)) ||
               (d.cellColors != null && !valid(d.cellColors, 3));
-            d.cleared = !d.userBoard.includes(0) && !!initSolverState(d.userBoard);
-            games.push({ ...d, id, raw, time: restoredTime(id, d) });
+            const cleared = !d.userBoard.includes(0) && !!initSolverState(d.userBoard);
+            games.push({
+              id, raw, time: restoredTime(id, d), updatedAt, level,
+              userBoard: d.userBoard,
+              memos: valid(d.memos, ALL_CANDS) ? d.memos : null,
+              autoMemoExcluded: valid(d.autoMemoExcluded, ALL_CANDS) ? d.autoMemoExcluded : null,
+              cellColors: valid(d.cellColors, 3) ? d.cellColors : null,
+              checkpoint: d.checkpoint ?? null,
+              hintsUsed: counter(d.hintsUsed),
+              answerViewed: d.answerViewed === true,
+              damagedNotes, cleared
+            });
           } catch { /* Skip damaged entries. */ }
         }
         return games.sort((a,b) => b.updatedAt - a.updatedAt);
@@ -8293,7 +8305,7 @@
         const cell = e.target.closest(".cell");
         if (!cell) return;
         const idx = Number(cell.getAttribute("data-idx"));
-        if (!Number.isNaN(idx)) {
+        if (Number.isInteger(idx) && idx >= 0 && idx < 81) {
           state.selectedIdx = idx;
           if (state.userBoard[idx] > 0) state.highlightDigit = 0;
           if (state.digitLockMode && state.lockedDigit > 0 && canEditBoard() && state.puzzle[idx] === 0) {
