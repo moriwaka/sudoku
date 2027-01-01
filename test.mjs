@@ -132,8 +132,9 @@ try {
       buttons.every(btn=>btn.offsetHeight<40);
   })()`),true);
   assert.equal(await run('Array.from(document.querySelectorAll(".cell")).filter(c=>c.tabIndex===0).length'),1);
-  for (const [width,height] of [[320,700],[390,844],[1366,768],[1280,720]]) {
+  for (const [width,height] of [[320,700],[320,568],[375,667],[390,844],[1366,768],[1280,720]]) {
     await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<820});
+    await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))');
     const positions=await run(`(()=>{
       const measure=()=>[board,numpad,...numpad.children].map(el=>{
         const r=el.getBoundingClientRect();
@@ -144,6 +145,10 @@ try {
       const dockPos=getComputedStyle(playControls).position;
       const toolRow=playControls.querySelector('.tool-row');
       if (innerWidth<820) {
+        if (!problemMenuBtn.offsetHeight || generateBtn.offsetHeight || savedGames.offsetHeight) throw Error('mobile menu not collapsed');
+        problemMenuBtn.click();
+        if (!generateBtn.offsetHeight || !savedGames.offsetHeight || problemMenuBtn.getAttribute('aria-expanded')!=='true') throw Error('mobile menu not accessible');
+        problemMenuBtn.click();
         if (dockPos!=='fixed') throw Error('mobile dock not fixed');
         const br=board.getBoundingClientRect(), dr=playControls.getBoundingClientRect();
         const nr=numpad.getBoundingClientRect(), tr=toolRow.getBoundingClientRect();
@@ -164,6 +169,7 @@ try {
         if (!(posOf(autoMemoToggleBtn)[1]<posOf(checkBtn)[1] && posOf(checkBtn)[1]<posOf(hintBtn)[1]) ||
             !(posOf(undoBtn)[1]<posOf(eraseBtn)[1] && posOf(eraseBtn)[1]<posOf(memoToggleBtn)[1])) throw Error('tool row order');
       } else {
+        if (problemMenuBtn.offsetHeight || !generateBtn.offsetHeight || !savedGames.offsetHeight) throw Error('desktop menu hidden');
         if (dockPos!=='static') throw Error('desktop dock should not be fixed');
         if (Math.round(numpad.children[0].getBoundingClientRect().top)!==Math.round(numpad.children[8].getBoundingClientRect().top)) {
           throw Error('desktop numpad not single row');
@@ -584,11 +590,13 @@ try {
   assert.equal(await run(`(async()=>{
     Object.defineProperty(navigator,'clipboard',{value:null,configurable:true});
     document.execCommand=()=>{throw Error('copy denied')};
+    if (!generateBtn.offsetHeight) problemMenuBtn.click();
     generateBtn.focus();
     await game.copyTextSafe('test','ok');
     return !document.querySelector('textarea') && document.activeElement===generateBtn &&
       errorBox.textContent.includes('コピーに失敗');
   })()`),true);
+  await run('problemMenuBtn.click()');
   console.log('clipboard fallback cleanup OK');
   assert.equal(await run(`(()=>{
     const original=location.href;

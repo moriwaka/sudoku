@@ -30,7 +30,7 @@
       --surface-solid: #ffffff;
       --panel-bg: #f5f7fb;
       --text: #1f2937;
-      --muted: #6b7280;
+      --muted: #536079;
       --line: #dfe3ec;
       --line-strong: #3b4256;
       --primary: #4f46e5;
@@ -39,7 +39,7 @@
       --primary-text: #3730a3;
       --user-text: #4f46e5;
       --given-text: #111827;
-      --given-bg: #f4f6fb;
+      --given-bg: #f8f9fd;
       --answer-text: #0f766e;
       --answer-bg: #effcf9;
       --hint-unit-bg: #e6f7f4;
@@ -56,9 +56,9 @@
       --hint-overlay-ghost: #334155;
       --hint-overlay-color-a: #2563eb;
       --hint-overlay-color-b: #d97706;
-      --selected-bg: #e0e3ff;
-      --peer-bg: #f3f5fa;
-      --same-num-bg: #d9dcff;
+      --selected-bg: #cbd3ff;
+      --peer-bg: #e7ecff;
+      --same-num-bg: #bac6ff;
       --memo-text: #475569;
       --memo-hl-bg: #4f46e5;
       --memo-hl-text: #ffffff;
@@ -87,7 +87,7 @@
       --surface-solid: #1c2033;
       --panel-bg: #23283d;
       --text: #e5e7f0;
-      --muted: #9aa1b5;
+      --muted: #b3bbd2;
       --line: #343a52;
       --line-strong: #8c93ad;
       --primary: #818cf8;
@@ -113,9 +113,9 @@
       --hint-overlay-ghost: #cbd5e1;
       --hint-overlay-color-a: #60a5fa;
       --hint-overlay-color-b: #fbbf24;
-      --selected-bg: #343b74;
-      --peer-bg: #232840;
-      --same-num-bg: #2f3566;
+      --selected-bg: #475495;
+      --peer-bg: #30385b;
+      --same-num-bg: #424e86;
       --memo-text: #cbd5e1;
       --memo-hl-bg: #818cf8;
       --memo-hl-text: #0f1222;
@@ -175,7 +175,7 @@
       position: relative;
       display: flex;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       gap: 10px;
       margin-bottom: 18px;
     }
@@ -185,26 +185,25 @@
     }
 
     .header-tools {
-      position: absolute;
-      right: 0;
-      top: 50%;
-      transform: translateY(-50%);
+      margin-left: auto;
       display: flex;
       gap: 6px;
     }
 
-    @media (max-width: 380px) {
-      header {
-        justify-content: space-between;
-      }
-      .header-tools {
-        position: static;
-        transform: none;
-      }
-      h1 {
-        margin-right: auto;
-      }
+    #problemMenuBtn { display: none; }
+
+    .icon-btn svg {
+      width: 19px;
+      height: 19px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
+
+    .icon-btn[aria-pressed="true"] .off-icon,
+    .icon-btn:not([aria-pressed="true"]) .on-icon { display: none; }
 
     .icon-btn {
       appearance: none;
@@ -234,16 +233,6 @@
     .icon-btn:focus-visible {
       outline: 2px solid var(--primary);
       outline-offset: 2px;
-    }
-
-    .icon-btn .icon-anim {
-      display: inline-block;
-      animation: icon-spin 0.4s var(--ease-spring);
-    }
-
-    @keyframes icon-spin {
-      from { transform: rotate(-90deg) scale(0.5); opacity: 0; }
-      to { transform: none; opacity: 1; }
     }
 
     /* 配色切替の瞬間だけ、色をなめらかに変化させる */
@@ -494,6 +483,16 @@
       align-items: center;
       gap: 6px;
       font-size: 0.8rem;
+    }
+
+    .toast-row:has(.toast.show, #modeHelp:not([hidden]), #toastRedoBtn:not([hidden])) #fillTrack {
+      display: none;
+    }
+    #fillTrack {
+      width: 100%;
+      height: 4px;
+      border-radius: 2px;
+      background: linear-gradient(to right, var(--primary) var(--filled, 0%), var(--line) 0);
     }
 
     .toast-redo-btn {
@@ -1182,7 +1181,7 @@
       border-right: 1px solid var(--line);
       border-bottom: 1px solid var(--line);
       font-family: inherit;
-      font-size: clamp(1rem, 5.2cqi, 1.5rem);
+      font-size: clamp(1rem, 5.7cqi, 1.6rem);
       font-weight: 700;
       line-height: 1;
       font-variant-numeric: tabular-nums;
@@ -1567,8 +1566,8 @@
       appearance: none;
       border: 1px solid var(--line);
       background: var(--surface-solid);
-      color: var(--text);
-      padding: 9px 0 13px;
+      color: var(--primary-text);
+      padding: 7px 0 15px;
       border-radius: 11px;
       font-family: inherit;
       font-size: 1.15rem;
@@ -1582,7 +1581,7 @@
       position: absolute;
       left: 0;
       right: 0;
-      bottom: 3px;
+      bottom: 4px;
       font-size: 0.68rem;
       font-weight: 500;
       color: var(--muted);
@@ -1780,6 +1779,32 @@
         scroll-padding-bottom: calc(var(--mobile-dock-h, 160px) + 12px);
       }
 
+      header { gap: 7px; }
+      #problemMenuBtn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 36px;
+        padding: 5px 9px;
+        color: var(--primary-text);
+        background: var(--primary-soft);
+        font-size: .78rem;
+      }
+      #problemMenuBtn::after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border: solid currentColor;
+        border-width: 0 1.5px 1.5px 0;
+        transform: translateY(-2px) rotate(45deg);
+      }
+      #problemMenuBtn[aria-expanded="true"]::after {
+        transform: translateY(2px) rotate(225deg);
+      }
+      .settings:has(#problemMenuBtn[aria-expanded="false"]) :is(.actions, #savedGames) {
+        display: none;
+      }
+
       .toast {
         max-width: 100%;
         white-space: nowrap;
@@ -1792,7 +1817,7 @@
         backdrop-filter: none;
         -webkit-backdrop-filter: none;
         animation: fade-in 0.35s var(--ease-out) both;
-        padding-bottom: calc(var(--mobile-dock-h, 160px) + 16px);
+        padding: 8px 8px calc(var(--mobile-dock-h, 160px) + 14px);
       }
 
       .play-controls {
@@ -1984,18 +2009,20 @@
       }
     }
 
-    @media (min-width: 481px) and (max-width: 819px) {
+    @media (max-width: 819px) {
+      body { padding: 0; }
+      .settings { max-width: 440px; margin-inline: auto; }
+      .play-area { max-width: 440px; margin-inline: auto; }
+      header, .controls { margin-bottom: 8px; }
       .board-wrap {
-        max-width: clamp(280px, calc(100vh - 340px), 440px);
+        max-width: clamp(280px, calc(100dvh - var(--mobile-dock-h, 160px) - 174px), 440px);
       }
     }
 
     @media (max-width: 480px) {
-      body { padding: 0; }
       .app {
         border: none;
         border-radius: 0;
-        padding: 8px 8px calc(var(--mobile-dock-h, 152px) + 14px);
       }
       header, .controls, .board-wrap { margin-bottom: 6px; }
       h1 { font-size: 1.3rem; }
@@ -2012,9 +2039,24 @@
         padding-inline: 6px;
         gap: 5px;
       }
-      .play-controls .tool-btn {
-        font-size: 0.67rem;
+    }
+
+    @media (max-width: 359px) {
+      .logo { display: none; }
+      .header-tools { gap: 3px; }
+      #problemMenuBtn { padding-inline: 6px; font-size: .73rem; }
+    }
+
+    @media (max-width: 819px) and (min-height: 760px) {
+      .app { padding-top: 14px; }
+      header, .controls { margin-bottom: 14px; }
+      .diff-btn { min-height: 36px; }
+      .status-bar .mini-btn { min-height: 34px; }
+      .board-wrap {
+        max-width: clamp(280px, calc(100dvh - var(--mobile-dock-h, 160px) - 208px), 440px);
       }
+      .play-controls .num-btn { min-height: 52px; font-size: 1.25rem; }
+      .play-controls .tool-btn { font-size: .78rem; }
     }
 
     @media (max-width: 819px) and (max-height: 740px) {
@@ -2213,10 +2255,11 @@
       <header>
         <div class="logo" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
         <h1>数独</h1>
+        <button type="button" class="btn" id="problemMenuBtn" aria-controls="problemActions savedGames" aria-expanded="false">問題メニュー</button>
         <div class="header-tools">
-          <button type="button" id="printBtn" class="icon-btn" aria-label="問題を印刷" title="印刷">🖨️</button>
-          <button type="button" id="soundToggleBtn" class="icon-btn" aria-label="効果音の切替" title="効果音"><span class="icon-anim">🔊</span></button>
-          <button type="button" id="themeToggleBtn" class="icon-btn" aria-label="テーマの切替" title="テーマ"><span class="icon-anim">☀️</span></button>
+          <button type="button" id="printBtn" class="icon-btn" aria-label="問題を印刷" title="印刷"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/></svg></button>
+          <button type="button" id="soundToggleBtn" class="icon-btn" aria-label="効果音の切替" title="効果音"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on-icon" d="M15 9q3 3 0 6M18 6q6 6 0 12"/><path class="off-icon" d="m16 10 5 5m0-5-5 5"/></svg></button>
+          <button type="button" id="themeToggleBtn" class="icon-btn" aria-label="テーマの切替" title="テーマ"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="off-icon"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="on-icon" d="M20.5 14A9 9 0 0 1 10 3.5 8.5 8.5 0 0 0 20.5 14Z"/></svg></button>
         </div>
       </header>
 
@@ -2229,7 +2272,7 @@
           <button type="button" class="diff-btn" data-level="expert">超上級</button>
         </div>
 
-        <div class="actions">
+        <div class="actions" id="problemActions">
           <button type="button" id="generateBtn" class="btn btn-primary">新しい問題を作る</button>
           <button type="button" id="toggleAnswerBtn" class="btn btn-secondary">答えを表示</button>
           <button type="button" id="copyBtn" class="btn btn-secondary">問題をコピー</button>
@@ -2265,6 +2308,7 @@
       </div>
 
       <div class="toast-row">
+        <span id="fillTrack" aria-hidden="true"></span>
         <span id="toastText" class="toast" aria-live="polite"></span>
         <span id="modeHelp" aria-live="polite" hidden></span>
         <button type="button" id="toastRedoBtn" class="mini-btn toast-redo-btn" hidden>やり直す</button>
@@ -5243,14 +5287,6 @@
       const themeToggleBtn = document.getElementById("themeToggleBtn");
       const soundToggleBtn = document.getElementById("soundToggleBtn");
 
-      function setIcon(btn, icon) {
-        btn.replaceChildren();
-        const span = document.createElement("span");
-        span.className = "icon-anim";
-        span.textContent = icon;
-        btn.appendChild(span);
-      }
-
       function currentTheme() {
         return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
       }
@@ -5258,7 +5294,6 @@
       function syncThemeButton() {
         const dark = currentTheme() === "dark";
         // 現在のテーマ状態を表示する（効果音ボタンと同じルール）
-        setIcon(themeToggleBtn, dark ? "🌙" : "☀️");
         themeToggleBtn.title = dark ? "ダークモード（押すとライトモード）" : "ライトモード（押すとダークモード）";
         themeToggleBtn.setAttribute("aria-label", themeToggleBtn.title);
         themeToggleBtn.setAttribute("aria-pressed", String(dark));
@@ -5376,7 +5411,6 @@
       }
 
       function syncSoundButton() {
-        setIcon(soundToggleBtn, soundOn ? "🔊" : "🔇");
         soundToggleBtn.title = soundOn ? "効果音：ON（押すとOFF）" : "効果音：OFF（押すとON）";
         soundToggleBtn.setAttribute("aria-label", soundToggleBtn.title);
         soundToggleBtn.setAttribute("aria-pressed", String(soundOn));
@@ -5434,6 +5468,11 @@
 
       // ===== タイマー制御 =====
       const savedGames = document.getElementById("savedGames");
+      const problemMenuBtn = document.getElementById("problemMenuBtn");
+      problemMenuBtn.addEventListener("click", () => {
+        const open = problemMenuBtn.getAttribute("aria-expanded") === "true";
+        problemMenuBtn.setAttribute("aria-expanded", String(!open));
+      });
       const savedList = document.getElementById("savedList");
       const restartBtn = document.getElementById("restartBtn");
       const saveWarning = document.getElementById("saveWarning");
@@ -7759,6 +7798,7 @@
         fx.origin = -1;
 
         const remaining = hasBoard ? state.userBoard.filter((v) => v === 0).length : 0;
+        document.getElementById("fillTrack").style.setProperty("--filled", hasBoard ? `${(81 - remaining) / 81 * 100}%` : "0%");
         statusTextEl.textContent = hasBoard ? `残り ${remaining} マス` : (generating ? "読み込み中…" : "問題がありません");
         timerDisplayEl.textContent = formatTime(state.elapsedSeconds);
         pauseBtn.textContent = state.paused ? "再開" : "一時停止";
@@ -7899,6 +7939,7 @@
           checkErrors: false, paused: false, showAnswer: false, cleared: false
         });
         savedGames.open = false;
+        problemMenuBtn.setAttribute("aria-expanded", "false");
         retryMetadata = null;
         saveWarning.hidden = true;
         const id = state.puzzle.join("");
